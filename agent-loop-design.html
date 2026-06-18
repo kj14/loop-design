@@ -1,0 +1,876 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>エージェントループ設計の教科書</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700;900&family=Noto+Sans+JP:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#EFEDE6;
+    --paper-2:#E7E4DA;
+    --ink:#211F1A;
+    --ink-soft:#4A463D;
+    --muted:#736D60;
+    --line:#CFC9BB;
+    --line-soft:#DDD8CC;
+    --pine:#1E5945;
+    --pine-deep:#173F32;
+    --amber:#C2602C;
+    --amber-soft:#E6A86B;
+    --panel:#1A231F;
+    --panel-2:#222E29;
+    --panel-line:#33433C;
+    --code-text:#D7D2C4;
+    --code-key:#E6A86B;
+    --code-str:#86B79A;
+    --code-com:#6E7A72;
+    --maxw:1180px;
+    --col:740px;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0;background:var(--paper);color:var(--ink);
+    font-family:"Noto Sans JP",sans-serif;font-weight:400;
+    line-height:1.85;letter-spacing:.01em;
+    -webkit-font-smoothing:antialiased;
+    font-feature-settings:"palt" 1;
+  }
+  h1,h2,h3,h4{font-family:"Zen Kaku Gothic New",sans-serif;font-weight:700;line-height:1.35;letter-spacing:.005em;color:var(--ink)}
+  code,pre,.mono{font-family:"JetBrains Mono",ui-monospace,monospace}
+  a{color:var(--pine);text-underline-offset:3px;text-decoration-thickness:1px}
+  a:hover{color:var(--pine-deep)}
+
+  /* ---------- layout ---------- */
+  .wrap{max-width:var(--maxw);margin:0 auto;padding:0 28px}
+  .shell{display:grid;grid-template-columns:248px minmax(0,1fr);gap:48px;max-width:var(--maxw);margin:0 auto;padding:0 28px}
+  main{min-width:0;padding-bottom:120px}
+  section{scroll-margin-top:84px;padding-top:64px}
+  .col{max-width:var(--col)}
+
+  /* ---------- top bar ---------- */
+  .topbar{position:sticky;top:0;z-index:40;background:rgba(239,237,230,.86);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+  .topbar .row{display:flex;align-items:center;justify-content:space-between;height:56px;max-width:var(--maxw);margin:0 auto;padding:0 28px}
+  .brand{display:flex;align-items:center;gap:10px;font-family:"Zen Kaku Gothic New";font-weight:700;font-size:15px;letter-spacing:.02em}
+  .brand .glyph{width:22px;height:22px;flex:0 0 22px}
+  .topbar .meta{font-family:"JetBrains Mono";font-size:11.5px;color:var(--muted);letter-spacing:.04em}
+
+  /* ---------- sidebar nav ---------- */
+  .side{position:sticky;top:56px;align-self:start;height:calc(100vh - 56px);overflow-y:auto;padding:34px 0 60px;border-right:1px solid var(--line-soft)}
+  .side .kicker{font-family:"JetBrains Mono";font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);padding:0 4px 14px}
+  .toc a{display:flex;gap:12px;align-items:baseline;text-decoration:none;color:var(--ink-soft);font-size:13.5px;line-height:1.5;padding:7px 4px;border-radius:6px;transition:color .15s,background .15s}
+  .toc a:hover{background:var(--paper-2);color:var(--ink)}
+  .toc a.active{color:var(--pine);font-weight:700}
+  .toc a .n{font-family:"JetBrains Mono";font-size:11px;color:var(--muted);flex:0 0 22px}
+  .toc a.active .n{color:var(--amber)}
+
+  /* ---------- hero ---------- */
+  .hero{padding:74px 0 30px}
+  .eyebrow{display:inline-flex;align-items:center;gap:9px;font-family:"JetBrains Mono";font-size:11.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--pine);border:1px solid var(--line);background:var(--paper-2);padding:6px 13px;border-radius:100px}
+  .eyebrow .dot{width:6px;height:6px;border-radius:50%;background:var(--amber)}
+  .hero h1{font-weight:900;font-size:clamp(34px,5.4vw,60px);line-height:1.12;margin:24px 0 0;letter-spacing:-.01em}
+  .hero h1 .hl{color:var(--pine);position:relative}
+  .herogrid>div{min-width:0}
+  .hero .lede{font-size:clamp(16px,2.1vw,19px);color:var(--ink-soft);max-width:620px;margin:24px 0 0;line-height:1.8}
+  .hero .lede b{font-weight:700;color:var(--ink)}
+
+  .herogrid{display:grid;grid-template-columns:1fr 360px;gap:40px;align-items:center;margin-top:8px}
+  @media(max-width:900px){.herogrid{grid-template-columns:1fr}}
+
+  /* ---------- the loop signature ---------- */
+  .loopcard{background:var(--panel);border:1px solid var(--panel-line);border-radius:18px;padding:26px 22px 20px;color:var(--code-text)}
+  .loopcard .lbl{font-family:"JetBrains Mono";font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:#8FA89A}
+  .loop-svg{display:block;width:100%;height:auto;margin:6px auto 0}
+  .loop-node rect{fill:var(--panel-2);stroke:#3C5249;stroke-width:1.4}
+  .loop-node .ja{fill:#EDEBE3;font-family:"Zen Kaku Gothic New";font-weight:700;font-size:15px}
+  .loop-node .en{fill:#7E978A;font-family:"JetBrains Mono";font-size:8.5px;letter-spacing:.08em}
+  .loop-arrow{fill:none;stroke:#5C7568;stroke-width:1.6}
+  .loop-arrow.back{stroke:var(--amber-soft);stroke-dasharray:4 4}
+  .loop-arrowhead{fill:#5C7568}
+  .loop-arrowhead.back{fill:var(--amber-soft)}
+  .loop-back-lbl{fill:var(--amber-soft);font-family:"JetBrains Mono";font-size:9.5px;letter-spacing:.06em}
+  .token{fill:var(--amber);filter:drop-shadow(0 0 5px rgba(194,96,44,.7))}
+  @media (prefers-reduced-motion:no-preference){
+    .token{offset-path:path('M 160 58 C 250 58 280 150 240 210 C 205 262 115 262 80 210 C 40 150 70 58 160 58');offset-rotate:0deg;animation:run 7s linear infinite}
+    @keyframes run{from{offset-distance:0%}to{offset-distance:100%}}
+  }
+
+  /* ---------- generic blocks ---------- */
+  .sec-h{display:flex;align-items:baseline;gap:16px;margin-bottom:8px}
+  .sec-num{font-family:"JetBrains Mono";font-size:13px;color:var(--amber);font-weight:600;letter-spacing:.04em;flex:0 0 auto;padding-top:6px}
+  h2{font-size:clamp(25px,3.6vw,34px);margin:0;letter-spacing:-.005em}
+  .sec-sub{color:var(--muted);font-size:14px;font-family:"JetBrains Mono";letter-spacing:.03em;margin:4px 0 0}
+  .lead{font-size:17px;color:var(--ink-soft);margin:20px 0 0;line-height:1.85}
+  p{margin:18px 0 0}
+  .col p,.col ul,.col ol{max-width:var(--col)}
+  h3{font-size:19px;margin:42px 0 0}
+  h4{font-size:15.5px;margin:26px 0 0;font-weight:700}
+  strong{font-weight:700}
+  .pine{color:var(--pine);font-weight:700}
+  .amber{color:var(--amber);font-weight:700}
+  ul,ol{margin:14px 0 0;padding-left:1.25em}
+  li{margin:9px 0}
+  li::marker{color:var(--pine)}
+  .divider{height:1px;background:var(--line);border:0;margin:0;max-width:var(--maxw)}
+
+  /* inline code */
+  :not(pre)>code{background:var(--paper-2);border:1px solid var(--line-soft);padding:1.5px 6px;border-radius:5px;font-size:.85em;color:var(--pine-deep)}
+
+  /* code block */
+  .code{background:var(--panel);border:1px solid var(--panel-line);border-radius:14px;margin:24px 0 0;overflow:hidden;max-width:var(--col)}
+  .code .bar{display:flex;align-items:center;gap:8px;padding:11px 16px;border-bottom:1px solid var(--panel-line);background:var(--panel-2)}
+  .code .bar .fn{font-family:"JetBrains Mono";font-size:11.5px;color:#9DB3A8;letter-spacing:.03em}
+  .code .bar .lang{margin-left:auto;font-family:"JetBrains Mono";font-size:10px;color:#6E7A72;text-transform:uppercase;letter-spacing:.1em}
+  pre{margin:0;padding:18px 18px;overflow-x:auto;font-size:12.8px;line-height:1.7;color:var(--code-text)}
+  pre .k{color:var(--code-key)}
+  pre .s{color:var(--code-str)}
+  pre .c{color:var(--code-com);font-style:italic}
+  pre .f{color:#9FC7E8}
+
+  /* callouts */
+  .call{border-radius:12px;padding:18px 20px;margin:26px 0 0;max-width:var(--col);border:1px solid var(--line)}
+  .call .ct{font-family:"Zen Kaku Gothic New";font-weight:700;font-size:13.5px;display:flex;align-items:center;gap:9px;letter-spacing:.02em}
+  .call p{margin:9px 0 0;font-size:14.5px;line-height:1.78}
+  .call.tip{background:rgba(30,89,69,.07);border-color:rgba(30,89,69,.28)}
+  .call.tip .ct{color:var(--pine)}
+  .call.trap{background:rgba(194,96,44,.07);border-color:rgba(194,96,44,.32)}
+  .call.trap .ct{color:var(--amber)}
+  .badge{display:inline-block;font-family:"JetBrains Mono";font-size:10px;padding:2px 7px;border-radius:5px;letter-spacing:.05em;vertical-align:middle}
+
+  /* pattern cards */
+  .pat{border:1px solid var(--line);background:var(--paper-2);border-radius:14px;padding:22px 22px;margin:24px 0 0;max-width:var(--col)}
+  .pat .head{display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap}
+  .pat .name{font-family:"Zen Kaku Gothic New";font-weight:900;font-size:18px}
+  .pat .en{font-family:"JetBrains Mono";font-size:11px;color:var(--muted);letter-spacing:.04em;margin-top:2px}
+  .pat .tags{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+  .pat .tag{font-family:"JetBrains Mono";font-size:10px;border:1px solid var(--line);background:var(--paper);padding:3px 8px;border-radius:100px;color:var(--ink-soft)}
+  .pat svg{display:block;width:100%;height:auto;margin:18px 0 4px}
+  .pat .desc{font-size:14px;color:var(--ink-soft);margin-top:14px}
+  .pat .meta{display:grid;grid-template-columns:1fr 1fr;gap:14px 24px;margin-top:16px}
+  @media(max-width:560px){.pat .meta{grid-template-columns:1fr}}
+  .pat .meta .m .h{font-family:"JetBrains Mono";font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+  .pat .meta .m .b{font-size:13.5px;color:var(--ink);margin-top:3px}
+  .dia-node{fill:#fff;stroke:var(--pine);stroke-width:1.4}
+  .dia-node.alt{fill:var(--paper);stroke:var(--amber)}
+  .dia-t{font-family:"Zen Kaku Gothic New";font-weight:700;font-size:12px;fill:var(--ink)}
+  .dia-s{font-family:"JetBrains Mono";font-size:8.5px;fill:var(--muted)}
+  .dia-line{fill:none;stroke:#9A9384;stroke-width:1.4}
+  .dia-line.amb{stroke:var(--amber)}
+  .dia-head{fill:#9A9384}
+  .dia-head.amb{fill:var(--amber)}
+
+  /* table */
+  .tablewrap{overflow-x:auto;margin:26px 0 0;border:1px solid var(--line);border-radius:12px;max-width:100%}
+  table{border-collapse:collapse;width:100%;min-width:660px;font-size:13px}
+  th,td{text-align:left;padding:13px 15px;border-bottom:1px solid var(--line-soft);vertical-align:top}
+  thead th{background:var(--panel);color:#E7E3D6;font-family:"Zen Kaku Gothic New";font-weight:700;font-size:12.5px;border-bottom:0;position:sticky;top:0}
+  tbody tr:last-child td{border-bottom:0}
+  tbody tr:nth-child(even){background:var(--paper-2)}
+  td .p{font-weight:700;font-family:"Zen Kaku Gothic New";color:var(--ink)}
+  td.mono{font-family:"JetBrains Mono";font-size:11.5px;color:var(--pine-deep)}
+
+  /* decision tree */
+  .tree{border:1px solid var(--line);background:var(--paper-2);border-radius:14px;padding:8px 6px;margin:26px 0 0;max-width:var(--col)}
+  .tree svg{display:block;width:100%;height:auto}
+  .q-box{fill:var(--panel);stroke:none}
+  .q-t{fill:#EDEBE3;font-family:"Zen Kaku Gothic New";font-weight:700;font-size:12.5px}
+  .a-box{fill:#fff;stroke:var(--pine);stroke-width:1.4}
+  .a-t{fill:var(--pine-deep);font-family:"Zen Kaku Gothic New";font-weight:700;font-size:12px}
+  .e-t{fill:var(--muted);font-family:"JetBrains Mono";font-size:9px}
+  .br{fill:none;stroke:#A49C8C;stroke-width:1.3}
+
+  /* checklist */
+  .check{margin:24px 0 0;max-width:var(--col)}
+  .check .item{display:flex;gap:14px;padding:15px 0;border-bottom:1px solid var(--line-soft)}
+  .check .item:last-child{border-bottom:0}
+  .check .bx{flex:0 0 20px;width:20px;height:20px;border:1.6px solid var(--pine);border-radius:5px;margin-top:3px;position:relative}
+  .check .bx::after{content:"";position:absolute;inset:3px;border-radius:2px;background:transparent}
+  .check .tx .q{font-family:"Zen Kaku Gothic New";font-weight:700;font-size:15px}
+  .check .tx .d{font-size:13.5px;color:var(--ink-soft);margin-top:4px}
+  .check .tx .d code{font-size:.85em}
+
+  /* phase cards */
+  .phases{display:grid;grid-template-columns:1fr;gap:0;margin:26px 0 0;max-width:var(--col);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+  .phase{display:grid;grid-template-columns:64px 1fr;gap:0;border-bottom:1px solid var(--line-soft);background:var(--paper-2)}
+  .phase:last-child{border-bottom:0}
+  .phase .ix{display:flex;align-items:flex-start;justify-content:center;padding:20px 0;background:var(--panel);color:var(--amber-soft);font-family:"JetBrains Mono";font-weight:600;font-size:13px;border-right:1px solid var(--panel-line)}
+  .phase .bd{padding:18px 20px}
+  .phase .bd .t{font-family:"Zen Kaku Gothic New";font-weight:700;font-size:16px}
+  .phase .bd .t .en{font-family:"JetBrains Mono";font-size:11px;color:var(--muted);font-weight:400;margin-left:8px}
+  .phase .bd .d{font-size:13.5px;color:var(--ink-soft);margin-top:6px}
+  .phase .bd .q{font-size:12.5px;color:var(--pine-deep);margin-top:9px;font-family:"JetBrains Mono"}
+
+  /* refs */
+  .refs{margin:24px 0 0;max-width:var(--col)}
+  .ref{display:grid;grid-template-columns:auto 1fr;gap:14px;padding:14px 0;border-bottom:1px solid var(--line-soft)}
+  .ref:last-child{border-bottom:0}
+  .ref .src{font-family:"JetBrains Mono";font-size:10px;letter-spacing:.06em;color:#fff;background:var(--pine);padding:3px 8px;border-radius:5px;height:fit-content;white-space:nowrap}
+  .ref .src.x{background:var(--amber)}
+  .ref a{font-weight:700;font-size:14.5px;font-family:"Zen Kaku Gothic New"}
+  .ref .d{font-size:13px;color:var(--muted);margin-top:3px}
+
+  /* footer */
+  footer{border-top:1px solid var(--line);margin-top:80px}
+  footer .in{max-width:var(--maxw);margin:0 auto;padding:34px 28px 70px;color:var(--muted);font-size:12.5px;display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
+  footer .mono{font-family:"JetBrains Mono";font-size:11px}
+
+  /* mobile */
+  @media(max-width:860px){
+    .shell{grid-template-columns:1fr;gap:0;padding:0 22px}
+    .side{display:none}
+    .wrap{padding:0 22px}
+    main{padding-bottom:80px}
+    .herogrid{margin-top:14px}
+  }
+</style>
+</head>
+<body>
+
+<!-- ============ TOP BAR ============ -->
+<div class="topbar">
+  <div class="row">
+    <div class="brand">
+      <svg class="glyph" viewBox="0 0 24 24" fill="none">
+        <path d="M12 3.2c5 0 7.6 3.4 6.4 6.7-1 2.9-5 4.2-8.2 2.4" stroke="#1E5945" stroke-width="1.8" stroke-linecap="round"/>
+        <path d="M12 20.8c-5 0-7.6-3.4-6.4-6.7 1-2.9 5-4.2 8.2-2.4" stroke="#C2602C" stroke-width="1.8" stroke-linecap="round"/>
+        <circle cx="12" cy="12" r="1.7" fill="#1E5945"/>
+      </svg>
+      エージェントループ設計の教科書
+    </div>
+    <div class="meta">v1.0 ・ gather → act → verify → repeat</div>
+  </div>
+</div>
+
+<div class="shell">
+
+  <!-- ============ SIDEBAR ============ -->
+  <aside class="side">
+    <div class="kicker">目次 / Curriculum</div>
+    <nav class="toc" id="toc">
+      <a href="#intro"><span class="n">00</span><span>なぜ「ループ」が中核なのか</span></a>
+      <a href="#anatomy"><span class="n">01</span><span>ループの解剖学</span></a>
+      <a href="#phases"><span class="n">02</span><span>設計の4フェーズ</span></a>
+      <a href="#patterns"><span class="n">03</span><span>ループ・パターン図鑑</span></a>
+      <a href="#select"><span class="n">04</span><span>パターンの選び方</span></a>
+      <a href="#context"><span class="n">05</span><span>コンテキスト設計</span></a>
+      <a href="#control"><span class="n">06</span><span>制御フローを自分で握る</span></a>
+      <a href="#verify"><span class="n">07</span><span>検証フェーズの設計</span></a>
+      <a href="#fail"><span class="n">08</span><span>失敗パターンと安全装置</span></a>
+      <a href="#checklist"><span class="n">09</span><span>設計チェックリスト</span></a>
+      <a href="#refs"><span class="n">10</span><span>出典・さらに学ぶ</span></a>
+    </nav>
+  </aside>
+
+  <!-- ============ MAIN ============ -->
+  <main>
+
+    <!-- HERO -->
+    <header class="hero">
+      <div class="herogrid">
+        <div>
+          <span class="eyebrow"><span class="dot"></span>AGENT LOOP ENGINEERING</span>
+          <h1>AIエージェントの正体は、<br><span class="hl">たった一つのループ</span>だ。</h1>
+          <p class="lede">フレームワークが隠している中身はシンプルです。<b>モデルを呼ぶ → ツールを実行 → 結果を返す → 繰り返す</b>。この教材は、その1ループを自分の手で設計し、止め、組み合わせられるようになるための実践ガイドです。2024〜2026年の一次情報を土台にしています。</p>
+        </div>
+        <div class="loopcard">
+          <div class="lbl">THE CORE LOOP</div>
+          <svg class="loop-svg" viewBox="0 0 320 290" role="img" aria-label="コンテキスト収集→行動→検証→繰り返しのループ図">
+            <!-- arrows (drawn first, under nodes) -->
+            <path class="loop-arrow" d="M205 78 C 248 100 258 150 238 188"/>
+            <polygon class="loop-arrowhead" points="238,188 232,176 246,180"/>
+            <path class="loop-arrow" d="M200 232 C 165 250 120 248 95 230"/>
+            <polygon class="loop-arrowhead" points="95,230 108,228 102,240"/>
+            <path class="loop-arrow back" d="M70 190 C 48 150 58 100 100 78"/>
+            <polygon class="loop-arrowhead back" points="100,78 88,80 95,90"/>
+            <text class="loop-back-lbl" x="20" y="138">繰り返す</text>
+            <!-- nodes -->
+            <g class="loop-node">
+              <rect x="92" y="30" width="136" height="50" rx="10"/>
+              <text class="ja" x="160" y="52" text-anchor="middle">コンテキスト収集</text>
+              <text class="en" x="160" y="68" text-anchor="middle">GATHER CONTEXT</text>
+            </g>
+            <g class="loop-node">
+              <rect x="196" y="186" width="118" height="50" rx="10"/>
+              <text class="ja" x="255" y="208" text-anchor="middle">行動</text>
+              <text class="en" x="255" y="224" text-anchor="middle">TAKE ACTION</text>
+            </g>
+            <g class="loop-node">
+              <rect x="6" y="186" width="118" height="50" rx="10"/>
+              <text class="ja" x="65" y="208" text-anchor="middle">検証</text>
+              <text class="en" x="65" y="224" text-anchor="middle">VERIFY WORK</text>
+            </g>
+            <!-- traveling token -->
+            <circle class="token" r="4.5" cx="0" cy="0"/>
+          </svg>
+        </div>
+      </div>
+    </header>
+
+    <hr class="divider">
+
+    <!-- 00 INTRO -->
+    <section id="intro">
+      <div class="sec-h"><span class="sec-num">00</span><h2>なぜ「ループ」が中核なのか</h2></div>
+      <p class="sec-sub">workflow と agent を分けるたった一つの境界線</p>
+      <div class="col">
+        <p class="lead">Anthropic は <a href="https://www.anthropic.com/research/building-effective-agents" target="_blank" rel="noopener">Building Effective Agents</a> で、エージェントを「<strong>環境からのフィードバックに基づいて、ツールを使うLLMをループの中で動かすもの</strong>」と定義しました。最小構成は驚くほど単純で、<span class="pine">モデルをループで呼ぶ、それだけ</span>です。複雑さは反復速度を殺す——これが彼らの一貫した主張です。</p>
+
+        <h3>workflow と agent の違い</h3>
+        <p>この2つはよく混同されますが、設計判断としては明確に分かれます。</p>
+        <ul>
+          <li><strong>ワークフロー（workflow）</strong>：LLMとツールが、<strong>あらかじめ書かれたコードのパス</strong>に沿って動く。プロンプトチェーン、ルーティング、並列化など。解決の道筋が予測できるタスク向き。</li>
+          <li><strong>エージェント（agent）</strong>：<strong>LLM自身が次の一手を動的に決める</strong>。解空間が曖昧で、道筋を事前に地図化できないタスク向き。その「決める」を回し続ける器がループです。</li>
+        </ul>
+
+        <div class="call tip">
+          <div class="ct">◆ 設計のツボ — 最初の問い</div>
+          <p>「タスクの決定木を最初から全部描けるか？」描けるなら、それを明示的にコードで書いて各ノードを最適化したほうが、安く・速く・制御できます。<strong>エージェントは万能アップグレードではなく、曖昧で価値の高いタスクをスケールさせる仕組み</strong>。まず単純なプロンプトから始め、足りない時だけループを足す——これが出発点です。</p>
+        </div>
+
+        <p>そしてこのループは、もはやコーディング専用ではありません。Anthropic は Claude Code を支える器（ハーネス）を <strong>Claude Agent SDK</strong> として一般化し、リサーチ・資料作成・ノート取りなど「ほぼ全ての主要なエージェントループ」をこの上で動かしている、と述べています。つまり<span class="amber">ループ設計は、あらゆる自動化ワークフローの共通言語</span>になりました。</p>
+      </div>
+    </section>
+
+    <!-- 01 ANATOMY -->
+    <section id="anatomy">
+      <div class="sec-h"><span class="sec-num">01</span><h2>ループの解剖学</h2></div>
+      <p class="sec-sub">while stop_reason == "tool_use" の中で起きていること</p>
+      <div class="col">
+        <p class="lead">フレームワーク（LangChain・CrewAI・各種SDK）が抽象化して隠しているものの正体は、<strong>4ステップのサイクル</strong>です。これを一度自分の手で書くと、何が壊れているかを数分で診断できるようになります。</p>
+
+        <p>すべてのツール使用エージェントは、次の4手を繰り返します。</p>
+        <ol>
+          <li>メッセージ履歴＋ツール定義をモデルに送る</li>
+          <li>応答の <code>stop_reason</code> を見る</li>
+          <li><code>tool_use</code> なら → ツールを実行し、結果を履歴に追記して 1 に戻る</li>
+          <li>そうでなければ（<code>end_turn</code> など）→ 最終応答を返して終了</li>
+        </ol>
+      </div>
+
+      <div class="code">
+        <div class="bar"><span class="fn">raw_agent_loop.py</span><span class="lang">python</span></div>
+<pre><span class="k">import</span> anthropic
+
+client = anthropic.Anthropic()
+messages = [{<span class="s">"role"</span>: <span class="s">"user"</span>, <span class="s">"content"</span>: <span class="s">"先月の解約率を調べて要約して"</span>}]
+
+<span class="k">for</span> step <span class="k">in</span> <span class="f">range</span>(MAX_STEPS):            <span class="c"># ← 安全装置：暴走を防ぐ上限</span>
+    response = client.messages.create(
+        model=<span class="s">"claude-sonnet-4-6"</span>,        <span class="c"># 最新のモデルIDに置き換え</span>
+        max_tokens=<span class="f">4096</span>,
+        tools=TOOLS,
+        messages=messages,
+    )
+    messages.append({<span class="s">"role"</span>: <span class="s">"assistant"</span>, <span class="s">"content"</span>: response.content})
+
+    <span class="k">if</span> response.stop_reason == <span class="s">"max_tokens"</span>:
+        <span class="k">raise</span> RuntimeError(<span class="s">"出力が途中で切れた。ツール呼び出しが壊れている可能性"</span>)
+    <span class="k">if</span> response.stop_reason != <span class="s">"tool_use"</span>:
+        <span class="k">break</span>                              <span class="c"># end_turn → 完了</span>
+
+    <span class="c"># tool_use ブロックを実行し、結果を tool_result として「user」ロールで返す</span>
+    tool_results = []
+    <span class="k">for</span> block <span class="k">in</span> response.content:
+        <span class="k">if</span> block.type == <span class="s">"tool_use"</span>:
+            <span class="k">try</span>:
+                output = run_tool(block.name, block.input)
+                tool_results.append({
+                    <span class="s">"type"</span>: <span class="s">"tool_result"</span>,
+                    <span class="s">"tool_use_id"</span>: block.id,
+                    <span class="s">"content"</span>: output,
+                })
+            <span class="k">except</span> Exception <span class="k">as</span> e:
+                tool_results.append({       <span class="c"># 例外で抜けない。エラーも結果として返す</span>
+                    <span class="s">"type"</span>: <span class="s">"tool_result"</span>,
+                    <span class="s">"tool_use_id"</span>: block.id,
+                    <span class="s">"content"</span>: <span class="f">f</span><span class="s">"ERROR: {e}"</span>,
+                    <span class="s">"is_error"</span>: <span class="k">True</span>,
+                })
+    messages.append({<span class="s">"role"</span>: <span class="s">"user"</span>, <span class="s">"content"</span>: tool_results})
+</pre>
+      </div>
+
+      <div class="col">
+        <h3><code>stop_reason</code> は飾りではなく、制御フローそのもの</h3>
+        <p>チャットボットでは <code>end_turn</code> だけ見て他は無視しがちですが、エージェントでは <span class="pine">stop_reason があなたの分岐条件</span>になります。毎回必ずチェックしてください。</p>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>stop_reason</th><th>意味</th><th>ループの挙動</th></tr></thead>
+            <tbody>
+              <tr><td class="mono">tool_use</td><td>ツールを呼びたい</td><td>実行 → 結果を追記 → 継続</td></tr>
+              <tr><td class="mono">end_turn</td><td>作業完了</td><td>ループ終了</td></tr>
+              <tr><td class="mono">max_tokens</td><td>出力上限で<strong>途中切断</strong></td><td><span class="amber">危険</span>：JSON が途中で切れ、後続が連鎖的に壊れる。早期に検出</td></tr>
+              <tr><td class="mono">refusal</td><td>モデルが拒否</td><td>終了し、別経路でハンドリング</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="call trap">
+          <div class="ct">▲ 落とし穴 — 3つの定番ミス</div>
+          <p><strong>① ツール結果を「tool」ロールで返す</strong>：Anthropic では <code>tool_result</code> は<strong>user メッセージ</strong>として返します（OpenAI系と違う）。<br><strong>② エラーを例外で投げてループを抜ける</strong>：モデルが失敗を学べず回復できません。<strong>エラーは tool_result として返す</strong>のが正解。<br><strong>③ 毎回履歴を作り直す</strong>：履歴は1本のリストに追記し続ける。各ターンが全文脈を見ます。そして<strong>毎反復で全履歴を再送する＝トークン＝コスト</strong>が積み上がる点を常に意識すること。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 02 PHASES -->
+    <section id="phases">
+      <div class="sec-h"><span class="sec-num">02</span><h2>設計の4フェーズ</h2></div>
+      <p class="sec-sub">Anthropic の設計レンズ：gather → act → verify → repeat</p>
+      <div class="col">
+        <p class="lead">「どんなループを作るか」を考えるとき、Anthropic は <a href="https://claude.com/blog/building-agents-with-the-claude-agent-sdk" target="_blank" rel="noopener">Claude Agent SDK</a> のフィードバックループを設計レンズとして使うことを勧めています。各フェーズで「このエージェントに何を持たせるか」を決めていきます。</p>
+      </div>
+
+      <div class="phases">
+        <div class="phase">
+          <div class="ix">01</div>
+          <div class="bd">
+            <div class="t">コンテキスト収集<span class="en">gather context</span></div>
+            <div class="d">プロンプトだけ渡すのではなく、エージェント自身が文脈を取りに行ける手段を与える。ファイルシステムを <code>grep</code>/<code>tail</code> で探索する「エージェント検索」、必要時だけ使う「セマンティック検索」、孤立コンテキストで情報を絞る「サブエージェント」、上限が近づくと自動要約する「compaction」。</div>
+            <div class="q">問い：何を、いつ、どうやって文脈に取り込むか？</div>
+          </div>
+        </div>
+        <div class="phase">
+          <div class="ix">02</div>
+          <div class="bd">
+            <div class="t">行動<span class="en">take action</span></div>
+            <div class="d">主たる実行手段。<strong>ツール</strong>はコンテキストの一等地を占めるので、モデルに取らせたい「主要な行動」だけを厳選して設計する。柔軟な汎用作業には <strong>bash／スクリプト</strong>、再利用可能で精密な処理には <strong>コード生成</strong>、外部サービス連携には <strong>MCP</strong>。</div>
+            <div class="q">問い：このエージェントの「主要な動詞」は何か？</div>
+          </div>
+        </div>
+        <div class="phase">
+          <div class="ix">03</div>
+          <div class="bd">
+            <div class="t">検証<span class="en">verify work</span></div>
+            <div class="d">自分の出力を検査・改善できるエージェントは、ミスが連鎖する前に捕まえられる＝本質的に信頼性が高い。具体的な評価手段を与えることが鍵：明確な<strong>ルール（lint）</strong>、<strong>視覚フィードバック</strong>（スクリーンショット）、<strong>LLM-as-judge</strong>。（詳細は §07）</div>
+            <div class="q">問い：「正しくできた」を何で判定するか？</div>
+          </div>
+        </div>
+        <div class="phase">
+          <div class="ix">04</div>
+          <div class="bd">
+            <div class="t">繰り返す<span class="en">repeat</span></div>
+            <div class="d">検証結果を次の収集にフィードバックして回す。ここで「いつ止めるか（終了条件）」「長時間動かす時のコンテキスト維持（§05）」「どの行動で人間に渡すか（§06）」が効いてくる。ループを数回回したら、実際の出力——特に失敗例——を見て道具立てを直す。</div>
+            <div class="q">問い：終了条件と、長期運転の維持戦略は？</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 03 PATTERNS -->
+    <section id="patterns">
+      <div class="sec-h"><span class="sec-num">03</span><h2>ループ・パターン図鑑</h2></div>
+      <p class="sec-sub">5つの定番アーキテクチャと、その図解</p>
+      <div class="col">
+        <p class="lead">同じ「ループ」でも、<strong>考える／動く／検証する／分担する</strong>の組み方で性格が変わります。本番で動くエージェントの多くは最も単純な ReAct ですが、タスクの構造に合わせて選ぶと、レイテンシ・コスト・信頼性が大きく変わります。</p>
+      </div>
+
+      <!-- ReAct -->
+      <div class="pat">
+        <div class="head">
+          <div>
+            <div class="name">ReAct</div>
+            <div class="en">Reasoning + Acting ・ Yao et al. 2022</div>
+          </div>
+          <div class="tags"><span class="tag">默认 / default</span><span class="tag">適応的</span><span class="tag">1 LLM call / step</span></div>
+        </div>
+        <svg viewBox="0 0 560 96" role="img" aria-label="ReActの思考→行動→観察ループ">
+          <g class="dia-node"><rect x="14" y="30" width="120" height="40" rx="9"/></g>
+          <text class="dia-t" x="74" y="48" text-anchor="middle">思考 Thought</text>
+          <text class="dia-s" x="74" y="62" text-anchor="middle">次の一手を考える</text>
+          <g class="dia-node"><rect x="220" y="30" width="120" height="40" rx="9"/></g>
+          <text class="dia-t" x="280" y="48" text-anchor="middle">行動 Action</text>
+          <text class="dia-s" x="280" y="62" text-anchor="middle">ツールを1つ呼ぶ</text>
+          <g class="dia-node"><rect x="426" y="30" width="120" height="40" rx="9"/></g>
+          <text class="dia-t" x="486" y="48" text-anchor="middle">観察 Observe</text>
+          <text class="dia-s" x="486" y="62" text-anchor="middle">結果を見る</text>
+          <path class="dia-line" d="M138 50 H 214"/><polygon class="dia-head" points="214,50 204,45 204,55"/>
+          <path class="dia-line" d="M344 50 H 420"/><polygon class="dia-head" points="420,50 410,45 410,55"/>
+          <path class="dia-line amb" d="M486 72 C 486 90 74 90 74 72"/><polygon class="dia-head amb" points="74,72 69,82 79,82"/>
+        </svg>
+        <div class="desc">思考→行動→観察を1ステップずつ。全体計画を持たず、ツールが返した結果を見て次を決める。最も柔軟で、動的な環境に強い。終了は「モデルが最終回答を出したら」。</div>
+        <div class="meta">
+          <div class="m"><div class="h">使うべき時</div><div class="b">次の一手が、前の結果に本当に依存する時（注文照会→返金判断など探索的タスク）</div></div>
+          <div class="m"><div class="h">弱点 / 失敗モード</div><div class="b">「近視眼的思考」。長い連鎖でトークンが急増。同じ手を繰り返して詰まる → max_iterations 必須</div></div>
+        </div>
+      </div>
+
+      <!-- Plan-and-Execute -->
+      <div class="pat">
+        <div class="head">
+          <div>
+            <div class="name">Plan-and-Execute</div>
+            <div class="en">計画してから実行 ・ Plan-then-Execute</div>
+          </div>
+          <div class="tags"><span class="tag">低コスト</span><span class="tag">検査可能</span><span class="tag">strong + cheap</span></div>
+        </div>
+        <svg viewBox="0 0 560 124" role="img" aria-label="計画→ステップ実行→再計画">
+          <g class="dia-node alt"><rect x="14" y="12" width="150" height="40" rx="9"/></g>
+          <text class="dia-t" x="89" y="30" text-anchor="middle">計画 Planner</text>
+          <text class="dia-s" x="89" y="44" text-anchor="middle">強モデルで全手を設計</text>
+          <g class="dia-node"><rect x="250" y="12" width="96" height="40" rx="9"/></g>
+          <text class="dia-t" x="298" y="30" text-anchor="middle">step 1</text>
+          <g class="dia-node"><rect x="360" y="12" width="96" height="40" rx="9"/></g>
+          <text class="dia-t" x="408" y="30" text-anchor="middle">step 2 … N</text>
+          <text class="dia-s" x="408" y="44" text-anchor="middle">安モデルで実行</text>
+          <path class="dia-line" d="M164 32 H 246"/><polygon class="dia-head" points="246,32 236,27 236,37"/>
+          <path class="dia-line" d="M346 32 H 356"/><polygon class="dia-head" points="356,32 346,27 346,37"/>
+          <path class="dia-line amb" d="M408 52 C 408 92 89 92 89 56"/><polygon class="dia-head amb" points="89,56 84,66 94,66"/>
+          <text class="e-t" x="250" y="86" text-anchor="middle">K手ごと / 失敗時に「再計画ゲート」</text>
+        </svg>
+        <div class="desc">最初に全ステップを計画（強いモデル1回）→ あとは安いモデルでN回実行。LLM呼び出しが減り、実行前に計画を人間が検査できる。N&gt;3 ではReActよりコスト優位。BabyAGI・LangChain の Plan-and-Execute、Devin の長期タスクもこの系統。</div>
+        <div class="meta">
+          <div class="m"><div class="h">使うべき時</div><div class="b">開始前に必要なツールを列挙できる、予測可能なタスク。コストとレイテンシを抑えたい時</div></div>
+          <div class="m"><div class="h">弱点 / 直し方</div><div class="b">「脆い計画」。step2 が想定外を返すと step3 はもう間違っている。<strong>再計画ゲート</strong>（K手ごと/閾値超で計画を見直す）で補う</div></div>
+        </div>
+      </div>
+
+      <!-- ReWOO -->
+      <div class="pat">
+        <div class="head">
+          <div>
+            <div class="name">ReWOO</div>
+            <div class="en">Reasoning Without Observation</div>
+          </div>
+          <div class="tags"><span class="tag">~2 LLM calls</span><span class="tag">並列</span><span class="tag">~5x 効率</span></div>
+        </div>
+        <svg viewBox="0 0 560 128" role="img" aria-label="プレースホルダ計画→並列実行→統合">
+          <g class="dia-node alt"><rect x="10" y="44" width="120" height="40" rx="9"/></g>
+          <text class="dia-t" x="70" y="62" text-anchor="middle">計画</text>
+          <text class="dia-s" x="70" y="76" text-anchor="middle">#E1 #E2 #E3 で参照</text>
+          <g class="dia-node"><rect x="230" y="6" width="120" height="34" rx="9"/></g>
+          <text class="dia-t" x="290" y="27" text-anchor="middle">tool #E1</text>
+          <g class="dia-node"><rect x="230" y="46" width="120" height="34" rx="9"/></g>
+          <text class="dia-t" x="290" y="67" text-anchor="middle">tool #E2</text>
+          <g class="dia-node"><rect x="230" y="86" width="120" height="34" rx="9"/></g>
+          <text class="dia-t" x="290" y="107" text-anchor="middle">tool #E3</text>
+          <g class="dia-node alt"><rect x="430" y="44" width="120" height="40" rx="9"/></g>
+          <text class="dia-t" x="490" y="62" text-anchor="middle">統合 Solve</text>
+          <text class="dia-s" x="490" y="76" text-anchor="middle">最後に1回</text>
+          <path class="dia-line" d="M130 56 L 226 23"/><path class="dia-line" d="M130 64 L 226 63"/><path class="dia-line" d="M130 72 L 226 103"/>
+          <path class="dia-line" d="M350 23 L 426 56"/><path class="dia-line" d="M350 63 L 426 64"/><path class="dia-line" d="M350 103 L 426 72"/>
+        </svg>
+        <div class="desc">プレースホルダ（#E1, #E2…）を使って最初に計画を立て、ツールを<strong>並列で一気に</strong>実行、最後に1回で統合。観察を挟まないのでLLM呼び出しは概ね2回、ReAct比でトークン効率が約5倍。</div>
+        <div class="meta">
+          <div class="m"><div class="h">使うべき時</div><div class="b">各ステップが互いに独立で、開始前にすべて列挙できる時。スループットとコストを最優先</div></div>
+          <div class="m"><div class="h">弱点</div><div class="b">途中で適応できない。中間結果に依存するタスクには不向き</div></div>
+        </div>
+      </div>
+
+      <!-- Reflexion -->
+      <div class="pat">
+        <div class="head">
+          <div>
+            <div class="name">Reflexion / Reflection</div>
+            <div class="en">自己批評して再挑戦</div>
+          </div>
+          <div class="tags"><span class="tag">自己修正</span><span class="tag">記憶付きリトライ</span></div>
+        </div>
+        <svg viewBox="0 0 560 96" role="img" aria-label="生成→評価→内省→再生成">
+          <g class="dia-node"><rect x="14" y="30" width="110" height="40" rx="9"/></g>
+          <text class="dia-t" x="69" y="54" text-anchor="middle">生成</text>
+          <g class="dia-node"><rect x="178" y="30" width="120" height="40" rx="9"/></g>
+          <text class="dia-t" x="238" y="48" text-anchor="middle">評価 Critic</text>
+          <text class="dia-s" x="238" y="62" text-anchor="middle">合否/理由</text>
+          <g class="dia-node alt"><rect x="360" y="30" width="186" height="40" rx="9"/></g>
+          <text class="dia-t" x="453" y="48" text-anchor="middle">内省を記憶 → 再挑戦</text>
+          <text class="dia-s" x="453" y="62" text-anchor="middle">何が悪かったかを次に渡す</text>
+          <path class="dia-line" d="M124 50 H 172"/><polygon class="dia-head" points="172,50 162,45 162,55"/>
+          <path class="dia-line" d="M298 50 H 354"/><polygon class="dia-head" points="354,50 344,45 344,55"/>
+          <path class="dia-line amb" d="M453 72 C 453 90 69 90 69 72"/><polygon class="dia-head amb" points="69,72 64,82 74,82"/>
+        </svg>
+        <div class="desc">ReAct の拡張。前回の試行の「何が悪かったか」を明示的に内省し、それを記憶として次の試行に渡す。合否がはっきりしていて、正しさ＞速度のタスクで効く。</div>
+        <div class="meta">
+          <div class="m"><div class="h">使うべき時</div><div class="b">明確なpass/fail基準があり、リトライで質が上がる（コード生成→テスト→修正など）</div></div>
+          <div class="m"><div class="h">弱点</div><div class="b">反復ごとに遅く・高くなる。3〜4手で済むタスクに足すと、デバッグも遅くなり逆効果</div></div>
+        </div>
+      </div>
+
+      <!-- Orchestrator-Worker -->
+      <div class="pat">
+        <div class="head">
+          <div>
+            <div class="name">Orchestrator–Worker（マルチエージェント）</div>
+            <div class="en">統括役 + 並列サブエージェント</div>
+          </div>
+          <div class="tags"><span class="tag">幅優先探索</span><span class="tag">+90.2%</span><span class="tag">~15x tokens</span></div>
+        </div>
+        <svg viewBox="0 0 560 150" role="img" aria-label="リードエージェントが並列サブエージェントに分担">
+          <g class="dia-node alt"><rect x="200" y="8" width="160" height="42" rx="9"/></g>
+          <text class="dia-t" x="280" y="27" text-anchor="middle">リード（統括）</text>
+          <text class="dia-s" x="280" y="41" text-anchor="middle">計画・分担・統合</text>
+          <g class="dia-node"><rect x="20" y="96" width="120" height="40" rx="9"/></g>
+          <text class="dia-t" x="80" y="114" text-anchor="middle">sub A</text>
+          <text class="dia-s" x="80" y="128" text-anchor="middle">独立コンテキスト</text>
+          <g class="dia-node"><rect x="220" y="96" width="120" height="40" rx="9"/></g>
+          <text class="dia-t" x="280" y="114" text-anchor="middle">sub B</text>
+          <text class="dia-s" x="280" y="128" text-anchor="middle">独立コンテキスト</text>
+          <g class="dia-node"><rect x="420" y="96" width="120" height="40" rx="9"/></g>
+          <text class="dia-t" x="480" y="114" text-anchor="middle">sub C</text>
+          <text class="dia-s" x="480" y="128" text-anchor="middle">独立コンテキスト</text>
+          <path class="dia-line" d="M250 50 L 90 92"/><polygon class="dia-head" points="90,92 100,88 96,98"/>
+          <path class="dia-line" d="M280 50 L 280 92"/><polygon class="dia-head" points="280,92 275,82 285,82"/>
+          <path class="dia-line" d="M310 50 L 470 92"/><polygon class="dia-head" points="470,92 460,88 464,98"/>
+          <path class="dia-line amb" d="M120 96 C 150 70 230 70 252 52"/>
+          <path class="dia-line amb" d="M440 96 C 410 70 330 70 308 52"/>
+        </svg>
+        <div class="desc">リード（統括）がタスクを分解し、3〜5体のサブエージェントを<strong>並列</strong>で起動。各サブは<strong>自前のコンテキスト窓</strong>で探索し、絞り込んだ結果だけを返す。リードが統合し、別パスで引用を付ける。Anthropic の Research では単体 Opus 比で <strong>+90.2%</strong>。ただし通常チャットの約<strong>15倍</strong>のトークン。</div>
+        <div class="meta">
+          <div class="m"><div class="h">使うべき時</div><div class="b">独立した複数方向を同時に探る幅優先の調査で、情報量が1つのコンテキストを超える時。コスト＜成果のタスク</div></div>
+          <div class="m"><div class="h">弱点 / 設計の肝</div><div class="b">密に依存し合うタスク（コーディング等）には不向き。鍵は<strong>分離境界</strong>：ワーカー同士は会話させない。次の一手は常に統括役が握る</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 04 SELECT -->
+    <section id="select">
+      <div class="sec-h"><span class="sec-num">04</span><h2>パターンの選び方</h2></div>
+      <p class="sec-sub">一文リトマス試験 → 決定木</p>
+      <div class="col">
+        <p class="lead">迷ったら、まず<strong>タスクを一文で書く</strong>。そして「開始前に、呼ぶべきツールを列挙できるか？」を問う。これだけで大半が決まります。</p>
+      </div>
+
+      <div class="tree">
+        <svg viewBox="0 0 580 360" role="img" aria-label="パターン選択の決定木">
+          <!-- Q1 -->
+          <rect class="q-box" x="150" y="10" width="280" height="44" rx="9"/>
+          <text class="q-t" x="290" y="30" text-anchor="middle">開始前に、呼ぶツールを</text>
+          <text class="q-t" x="290" y="46" text-anchor="middle">全部列挙できる？</text>
+          <!-- branches from Q1 -->
+          <path class="br" d="M290 54 V 78 H 150 V 96"/>
+          <path class="br" d="M290 54 V 78 H 440 V 96"/>
+          <text class="e-t" x="200" y="74" text-anchor="middle">できない（中間結果に依存）</text>
+          <text class="e-t" x="492" y="74" text-anchor="middle">できる（予測可能）</text>
+
+          <!-- left: Q2 -->
+          <rect class="q-box" x="40" y="96" width="220" height="44" rx="9"/>
+          <text class="q-t" x="150" y="116" text-anchor="middle">明確な合否基準があり、</text>
+          <text class="q-t" x="150" y="132" text-anchor="middle">正しさ ＞ 速度？</text>
+          <path class="br" d="M150 140 V 162 H 80 V 184"/>
+          <path class="br" d="M150 140 V 162 H 220 V 184"/>
+          <text class="e-t" x="80" y="158" text-anchor="middle">はい</text>
+          <text class="e-t" x="225" y="158" text-anchor="middle">いいえ</text>
+          <rect class="a-box" x="20" y="184" width="120" height="40" rx="9"/>
+          <text class="a-t" x="80" y="208" text-anchor="middle">Reflexion</text>
+          <rect class="a-box" x="160" y="184" width="120" height="40" rx="9"/>
+          <text class="a-t" x="220" y="208" text-anchor="middle">ReAct</text>
+
+          <!-- right: Q3 -->
+          <rect class="q-box" x="320" y="96" width="240" height="44" rx="9"/>
+          <text class="q-t" x="440" y="116" text-anchor="middle">各ステップは互いに独立？</text>
+          <text class="q-t" x="440" y="132" text-anchor="middle">（並列に投げられる）</text>
+          <path class="br" d="M440 140 V 162 H 370 V 184"/>
+          <path class="br" d="M440 140 V 162 H 510 V 184"/>
+          <text class="e-t" x="370" y="158" text-anchor="middle">独立</text>
+          <text class="e-t" x="512" y="158" text-anchor="middle">順序依存</text>
+          <rect class="a-box" x="310" y="184" width="120" height="40" rx="9"/>
+          <text class="a-t" x="370" y="208" text-anchor="middle">ReWOO</text>
+          <rect class="a-box" x="450" y="184" width="120" height="40" rx="9"/>
+          <text class="a-t" x="510" y="200" text-anchor="middle">Plan-and-</text>
+          <text class="a-t" x="510" y="216" text-anchor="middle">Execute</text>
+
+          <!-- Q4 overlay -->
+          <rect class="q-box" x="120" y="270" width="340" height="44" rx="9"/>
+          <text class="q-t" x="290" y="290" text-anchor="middle">独立した複数方向を同時探索し、</text>
+          <text class="q-t" x="290" y="306" text-anchor="middle">情報量が1コンテキストを超える？</text>
+          <path class="br" d="M290 314 V 332"/>
+          <rect class="a-box" x="190" y="332" width="200" height="26" rx="9" style="stroke:#C2602C"/>
+          <text class="a-t" x="290" y="350" text-anchor="middle" style="fill:#9A4A1E">→ Orchestrator–Worker へ昇格</text>
+        </svg>
+      </div>
+
+      <div class="col">
+        <div class="call tip">
+          <div class="ct">◆ 設計のツボ — パターンより先に決まる2つ</div>
+          <p>多くのチームが順番を間違えます。<strong>アーキテクチャ選定より、ツールと評価が先</strong>です。本番のエージェント障害の多くは「推論の失敗」ではなく「<strong>ツールの失敗</strong>」（不安定なAPIなど）。そして<strong>成功を測れないなら、どのパターンでも救えません</strong>。アーキテクチャを選ぶ前に eval を作る——これが鉄則です。</p>
+        </div>
+        <p>そして最後に、<span class="amber">持っていない複雑さのために設計しない</span>。3〜4手のReActで済むタスクに計画や内省を足すと、全部が遅く・デバッグしにくくなります。本番エージェントの多数派がReActなのは、最適だからではなく「単純で、十分だから」です。</p>
+      </div>
+    </section>
+
+    <!-- 05 CONTEXT -->
+    <section id="context">
+      <div class="sec-h"><span class="sec-num">05</span><h2>コンテキスト設計</h2></div>
+      <p class="sec-sub">ループが長くなるほど効く、最重要スキル</p>
+      <div class="col">
+        <p class="lead">ループを長く回すほど、コンテキスト窓がボトルネックになります。Anthropic は <a href="https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents" target="_blank" rel="noopener">Effective Context Engineering</a> で、良いコンテキスト設計とは「<strong>望む結果を最大化する、最小で高信号なトークン集合</strong>を見つけること」だと定義します。最多のトークンではなく、<span class="pine">適切なトークン</span>です。</p>
+
+        <h3>なぜ重要か：context rot（文脈の腐敗）</h3>
+        <p>窓を大きくすれば解決、とはいきません。トークンが増えると、たとえ技術的な上限以下でも<strong>性能が一様でなく劣化</strong>します（distractor が増幅）。観測上は<strong>約100万トークン付近で明確な天井</strong>が報告されています。だから、長期エージェントには次の3レバーが要ります。</p>
+
+        <h4>① Compaction（圧縮）— 最初のレバー</h4>
+        <p>窓の上限が近づいた会話を<strong>要約し、その要約で新しい窓を開き直す</strong>。設計の妙は「何を残し、何を捨てるか」。攻めすぎると、後で効いてくる微妙な文脈を失います。プロンプトは<strong>まずrecall最大化（取りこぼし0）→ 次にprecision向上</strong>の順で複雑なトレースで調整。最も軽い圧縮は「<strong>履歴の奥にある古いツール結果を消す</strong>」——一度呼んだツールの生結果を、もう一度見る必要はめったにありません。</p>
+
+        <h4>② Structured note-taking（構造化メモ）</h4>
+        <p>進捗を<strong>ファイルに書き出す</strong>。<code>git commit</code> をチェックポイントにし、進捗ファイルに「完了／進行中／ブロック」を記録する。こうすると圧縮や新セッションをまたいでも、<code>git log</code> と進捗ファイルとコード現状から<strong>状態を実質ロスレスで再構築</strong>できます。Anthropic の長期ハーネスは「初期化エージェント（環境とfeature listを構築）＋コーディングエージェント（セッションごとに前進）」の二段構えで、数時間〜数日のタスクを完遂させています。</p>
+
+        <h4>③ Sub-agents（サブエージェント）</h4>
+        <p>「雑務」を<strong>孤立したコンテキスト窓に閉じ込め</strong>、要約だけ親に返す。並列化とコンテキスト管理を同時に達成し、大量の情報を漁る（ほとんどが無駄になる）タスクに最適。これは §03 の Orchestrator–Worker そのものです。</p>
+
+        <div class="call tip">
+          <div class="ct">◆ さらに使えるレバー</div>
+          <p><strong>Context editing</strong>：ルールベースで窓を剪定。<strong>Memory tools</strong>：会話をまたいでファイルに永続化（CRUD）。<strong>Programmatic tool calling</strong>：個別ツール呼び出しの列ではなく<strong>コードを書いてツールを束ね、最終結果だけを窓に返す</strong>（中間出力が窓に入らない）。<strong>Context awareness</strong>：各ツール実行後に「残り容量」をモデルにフィードバック。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 06 CONTROL -->
+    <section id="control">
+      <div class="sec-h"><span class="sec-num">06</span><h2>制御フローを自分で握る</h2></div>
+      <p class="sec-sub">12-Factor Agents から、ループ設計に直結する原則</p>
+      <div class="col">
+        <p class="lead">HumanLayer の <a href="https://github.com/humanlayer/12-factor-agents" target="_blank" rel="noopener">12-Factor Agents</a> は「本番に出せるLLMソフトの原則」です。核心は<strong>成功している多くのAIプロダクトは純粋なエージェントではなく、決定論的なコードに、戦略的にLLM判断点を置いたもの</strong>という洞察。ループ設計に直接効く factor を抜き出します。</p>
+
+        <h3>Factor 8 — 自分の制御フローを所有する</h3>
+        <p>ループをフレームワークに丸投げせず、<strong>自分のコードに置く</strong>。すると「特定のツール呼び出しでループを抜けて待つ」といった独自の制御構造が作れます。</p>
+        <ul>
+          <li><code>request_clarification</code> → ループを抜けて<strong>人間の返事を待つ</strong></li>
+          <li><code>fetch_git_tags</code> → タグを取得し、窓に追記して<strong>即モデルに戻す</strong></li>
+          <li><code>deploy_backend</code> → 高リスク。ループを抜けて<strong>人間の承認を待つ</strong></li>
+        </ul>
+
+        <h3>その他の必須 factor</h3>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Factor</th><th>ループ設計での意味</th></tr></thead>
+            <tbody>
+              <tr><td><span class="p">3 / 窓を所有</span></td><td>盲目的に切り詰めず、何を入れるかを能動的にキュレーション（=§05）</td></tr>
+              <tr><td><span class="p">9 / エラーを圧縮して窓へ</span></td><td>失敗の要約を文脈に戻し、モデルに<strong>自己修復</strong>させる。冗長ログは入れない</td></tr>
+              <tr><td><span class="p">10 / 小さく集中したエージェント</span></td><td>1エージェント＝1仕事。巨大モノリスではなく合成する（5〜10手に収める）</td></tr>
+              <tr><td><span class="p">12 / ステートレスな簡約器</span></td><td>エージェントを純関数（状態in→状態out）として扱う。実行状態は窓から推論できる形に</td></tr>
+              <tr><td><span class="p">5 / 実行状態と業務状態を統一</span></td><td>「現在ステップ・リトライ回数」等と「会話履歴」を別管理にしない。可能なら一本化</td></tr>
+              <tr><td><span class="p">6 / 起動・一時停止・再開</span></td><td>窓をシリアライズして pause+resume。長時間/人間待ちのループに必須</td></tr>
+              <tr><td><span class="p">7 / 人間への連絡もツール呼び出し</span></td><td>承認・確認を「ツール」として一級市民にし、停止点を設計に組み込む</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="call tip">
+          <div class="ct">◆ 設計のツボ</div>
+          <p>すべてのMCP・ツール定義・<code>CLAUDE.md</code> の一行は、<strong>注意（attention）予算</strong>を消費します。コンテキストは希少資源として扱い、痩せさせる。そして<strong>不可逆な操作には必ず一時停止点（人間レビュー）</strong>を設計する——Factor 6 はオプションではありません。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 07 VERIFY -->
+    <section id="verify">
+      <div class="sec-h"><span class="sec-num">07</span><h2>検証フェーズの設計</h2></div>
+      <p class="sec-sub">自己検査できるエージェントだけが、本番で信頼できる</p>
+      <div class="col">
+        <p class="lead">ミスが連鎖・増幅する前に捕まえる。そのために<strong>具体的な評価手段</strong>を与えます。Anthropic が有効としている順に。</p>
+
+        <h4>① ルール（最良のフィードバック）</h4>
+        <p>出力に<strong>明確なルール</strong>を定め、どのルールがなぜ失敗したかを返す。コードの <strong>lint</strong> が好例で、詳しいほど良い。だから<strong>素のJSより、TypeScriptを生成してlintする</strong>ほうがフィードバックの層が増えます。メール送信なら「アドレスが妥当か（不正ならerror）」「過去に送信済みか（なら warning）」をルール化。</p>
+
+        <h4>② 視覚フィードバック</h4>
+        <p>UI生成やテストなど視覚タスクは、<strong>スクリーンショット／レンダリング結果をモデルに返す</strong>。HTMLメールなら描画を撮ってレイアウト・配色・階層・崩れを検査させ、反復改善する。<strong>Playwright</strong> のようなMCPで、撮影→複数ビューポート→操作テストをループに組み込めます。</p>
+
+        <h4>③ LLM-as-judge</h4>
+        <p>別のモデルに、曖昧な基準で出力を「採点」させる。<strong>頑健ではなく、レイテンシのトレードオフも大きい</strong>が、わずかでも性能向上が報われる用途には有効。メールエージェントなら、別サブエージェントに<strong>トーンが過去のやり取りに合うか</strong>を判定させる、など。</p>
+
+        <div class="call tip">
+          <div class="ct">◆ そして eval（評価セット）</div>
+          <p>数回ループを回したら、実利用に基づく<strong>代表的なテストセット</strong>を作る。エージェントは多ターンにわたり状態を変えながら進むため、ミスが<strong>伝播・複利化</strong>します。だから単発の入出力一致ではなく、<strong>ツールを跨いだ多ターンeval</strong>（例：MCPサーバを実際に組ませてunit testで採点）が要ります。失敗例を見て「正しい道具を持っているか？」を問い続けるのが、改善の王道です。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 08 FAIL -->
+    <section id="fail">
+      <div class="sec-h"><span class="sec-num">08</span><h2>失敗パターンと安全装置</h2></div>
+      <p class="sec-sub">ループは、放っておくと暴走する</p>
+      <div class="col">
+        <p class="lead">ループ設計の半分は「<strong>うまく止める</strong>」設計です。代表的な失敗と、対応する安全装置を並べます。</p>
+      </div>
+
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>失敗パターン</th><th>何が起きるか</th><th>安全装置</th></tr></thead>
+          <tbody>
+            <tr><td><span class="p">無限/反復ループ</span></td><td>同じ無効な手を延々繰り返す。単体エージェントは「詰まっている」自覚（メタ認知）を欠く</td><td><code>max_iterations</code> のサーキットブレーカー＋反復検出。<code>early_stopping_method="generate"</code> で結論を試みる</td></tr>
+            <tr><td><span class="p">max_tokens 切断</span></td><td>完了に見えて <code>stop_reason="max_tokens"</code>。ツール呼び出しがJSON途中で切れ、下流が連鎖崩壊</td><td>毎応答で <code>stop_reason</code> を検査し、<strong>早期に検出</strong>して扱う</td></tr>
+            <tr><td><span class="p">ツール失敗で離脱</span></td><td>例外を投げてループを抜けると、モデルは何が起きたか学べず回復・別アプローチ不能</td><td>エラーを <code>tool_result</code>（<code>is_error</code>）として<strong>返す</strong>。モデルに回復させる</td></tr>
+            <tr><td><span class="p">コスト暴走</span></td><td>毎反復が全履歴つきのフルAPI呼び出し。長いループで請求が膨張</td><td>反復あたりコスト上限・トークン予算・ハード上限。SDKならコスト上限機能を使う</td></tr>
+            <tr><td><span class="p">サブ過剰生成</span></td><td>単純なクエリに過剰なサブエージェント、冗長な検索、協調失敗（マルチエージェント初期の典型）</td><td>統括プロンプトで分担を厳格化、サブ数に上限。タスク規模に応じてスケール</td></tr>
+            <tr><td><span class="p">context rot</span></td><td>長期運転で文脈が腐り、確信を持って間違える</td><td>compaction＋構造化メモ＋サブエージェント（§05）</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="col">
+        <div class="call trap">
+          <div class="ct">▲ Hooks を安全装置として使う</div>
+          <p>Claude Agent SDK の <strong>hooks</strong> は、ループの特定地点（ツール実行前/後、終了時など）で発火するコールバックです。<strong>hooks は窓の外側＝アプリのプロセスで動く</strong>のでコンテキストを消費せず、ループを<strong>短絡（short-circuit）</strong>できます。例えば <code>PreToolUse</code> フックが危険なツール呼び出しを拒否すれば、それは実行されず、モデルには拒否メッセージが渡る——人手の承認ゲートや破壊的操作のガードを、文脈を汚さずに差し込めます。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 09 CHECKLIST -->
+    <section id="checklist">
+      <div class="sec-h"><span class="sec-num">09</span><h2>設計チェックリスト</h2></div>
+      <p class="sec-sub">新しいループを設計するとき、この順で埋める</p>
+      <div class="col">
+        <p class="lead">ここまでを実務の手順に圧縮しました。新しいエージェントを設計するたびに、上から順に答えていけば、抜けのないループになります。</p>
+      </div>
+
+      <div class="check">
+        <div class="item"><div class="bx"></div><div class="tx"><div class="q">01 ・ そもそもエージェント向きか？</div><div class="d">決定木を全部描けるなら、ワークフロー or 素のコードで十分。曖昧で解空間が広く、価値が高い時だけループにする。</div></div></div>
+        <div class="item"><div class="bx"></div><div class="tx"><div class="q">02 ・ どのパターンか？（§04のリトマス試験）</div><div class="d">タスクを一文で書く →「開始前にツールを列挙できるか」「合否基準と速度の優先度」「並列可能か」で ReAct / Plan-Execute / ReWOO / Reflexion / Orchestrator を選ぶ。</div></div></div>
+        <div class="item"><div class="bx"></div><div class="tx"><div class="q">03 ・ ツールを厳選・設計したか？</div><div class="d">「主要な動詞」だけを露出。明確なスキーマ・説明・エラー。コンテキスト効率を意識。<strong>不安定なAPIが最大の障害源</strong>であることを忘れない。</div></div></div>
+        <div class="item"><div class="bx"></div><div class="tx"><div class="q">04 ・ 終了条件を定義したか？</div><div class="d">成功条件は何か。<code>stop_reason</code> 分岐、<code>max_iterations</code>、コスト/トークン予算、反復検出をすべて入れる。</div></div></div>
+        <div class="item"><div class="bx"></div><div class="tx"><div class="q">05 ・ コンテキスト戦略を決めたか？</div><div class="d">compaction / 構造化メモ(git+進捗ファイル) / サブエージェント のどれを、どの閾値で使うか。長期運転なら必須。</div></div></div>
+        <div class="item"><div class="bx"></div><div class="tx"><div class="q">06 ・ 検証手段を与えたか？</div><div class="d">ルール(lint) / 視覚フィードバック / LLM-as-judge のどれで「正しさ」を測るか。可能なら最も決定論的な手段を優先。</div></div></div>
+        <div class="item"><div class="bx"></div><div class="tx"><div class="q">07 ・ ヒューマン・イン・ザ・ループの停止点は？</div><div class="d">どの行動（不可逆/高リスク）でループを抜けて人間の承認を取るか。hooks や「人間連絡ツール」で一級市民にする。</div></div></div>
+        <div class="item"><div class="bx"></div><div class="tx"><div class="q">08 ・ 失敗時の挙動を設計したか？</div><div class="d">エラーは <code>tool_result</code> で返す。リトライ方針、ロールバック（JSONスナップショット等）、pause/resume。</div></div></div>
+        <div class="item"><div class="bx"></div><div class="tx"><div class="q">09 ・ eval セットを作ったか？</div><div class="d"><strong>アーキテクチャより先に</strong>。実利用ベースの多ターンeval。失敗例を見て道具立てを直し続ける。</div></div></div>
+      </div>
+    </section>
+
+    <!-- 10 REFS -->
+    <section id="refs">
+      <div class="sec-h"><span class="sec-num">10</span><h2>出典・さらに学ぶ</h2></div>
+      <p class="sec-sub">この教材の土台になった一次・準一次ソース</p>
+      <div class="refs">
+        <div class="ref"><span class="src">公式</span><div><a href="https://www.anthropic.com/research/building-effective-agents" target="_blank" rel="noopener">Building Effective Agents — Anthropic</a><div class="d">workflow と agent の区別、5つのワークフローと自律ループ、evaluator-optimizer。すべての土台。</div></div></div>
+        <div class="ref"><span class="src">公式</span><div><a href="https://claude.com/blog/building-agents-with-the-claude-agent-sdk" target="_blank" rel="noopener">Building agents with the Claude Agent SDK — Anthropic</a><div class="d">gather→act→verify→repeat の4フェーズ、サブエージェント、compaction、検証3手法、Agent SDK への一般化。</div></div></div>
+        <div class="ref"><span class="src">公式</span><div><a href="https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents" target="_blank" rel="noopener">Effective Context Engineering for AI Agents — Anthropic</a><div class="d">最小・高信号トークン、compaction、構造化メモ、マルチエージェント、context rot。§05の主軸。</div></div></div>
+        <div class="ref"><span class="src">公式</span><div><a href="https://platform.claude.com/docs/en/agent-sdk/agent-loop" target="_blank" rel="noopener">How the agent loop works — Claude Docs</a><div class="d">メッセージのライフサイクル、stop_reason、hooks（PreToolUse 等）の正確な仕様。§01・§08。</div></div></div>
+        <div class="ref"><span class="src">公式</span><div><a href="https://platform.claude.com/docs/en/agents-and-tools/tool-use/build-a-tool-using-agent" target="_blank" rel="noopener">Tutorial: Build a tool-using agent — Claude Docs</a><div class="d">素のループを手で書く実践（while stop_reason == "tool_use"）。tool_result の返し方。</div></div></div>
+        <div class="ref"><span class="src">公式</span><div><a href="https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents" target="_blank" rel="noopener">Demystifying Evals for AI Agents — Anthropic</a><div class="d">多ターンeval、状態変化と複利的なミス、agent loop の採点。§07の裏付け。</div></div></div>
+        <div class="ref"><span class="src x">準一次</span><div><a href="https://github.com/humanlayer/12-factor-agents" target="_blank" rel="noopener">12-Factor Agents — HumanLayer</a><div class="d">制御フローの所有、窓の所有、エラー圧縮、ステートレス簡約器、小さなエージェント。§06の出典。</div></div></div>
+        <div class="ref"><span class="src x">準一次</span><div><a href="https://theaiengineer.substack.com/p/the-4-single-agent-patterns" target="_blank" rel="noopener">ReAct / Plan-and-Execute / ReWOO / Reflexion — The AI Engineer</a><div class="d">単体エージェント4パターンの比較と選択基準。§03・§04の整理に使用。</div></div></div>
+        <div class="ref"><span class="src x">準一次</span><div><a href="https://theaiengineer.substack.com/p/how-anthropic-built-multi-agent-deep" target="_blank" rel="noopener">How Anthropic Built Multi-Agent Deep Research</a><div class="d">Orchestrator–Worker、+90.2%、~15x トークン、分離境界。§03のマルチエージェント節。</div></div></div>
+      </div>
+      <div class="col">
+        <p style="font-size:13px;color:var(--muted);margin-top:30px">※ 数値・固有名は各一次ソース（2024–2026）に基づく。モデルIDや機能の提供状況は変わるため、実装前に公式ドキュメントで最新を確認してください。本教材は学習用にまとめた二次的整理物です。</p>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<footer>
+  <div class="in">
+    <div>エージェントループ設計の教科書 — gather context → take action → verify work → repeat</div>
+    <div class="mono">built for loop designers ・ v1.0</div>
+  </div>
+</footer>
+
+<script>
+  // scrollspy for TOC
+  const links = Array.from(document.querySelectorAll('#toc a'));
+  const map = new Map(links.map(a => [a.getAttribute('href').slice(1), a]));
+  const obs = new IntersectionObserver((entries) => {
+    entries.forEach(e => {
+      if (e.isIntersecting) {
+        links.forEach(l => l.classList.remove('active'));
+        const a = map.get(e.target.id);
+        if (a) a.classList.add('active');
+      }
+    });
+  }, { rootMargin: '-45% 0px -50% 0px', threshold: 0 });
+  document.querySelectorAll('main section').forEach(s => obs.observe(s));
+</script>
+</body>
+</html>

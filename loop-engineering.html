@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ループエンジニアリング完全ガイド</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700;900&family=Noto+Sans+JP:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#EFEDE6;--paper-2:#E7E4DA;--ink:#211F1A;--ink-soft:#4A463D;--muted:#736D60;
+    --line:#CFC9BB;--line-soft:#DDD8CC;--pine:#1E5945;--pine-deep:#173F32;
+    --amber:#C2602C;--amber-soft:#E6A86B;--panel:#1A231F;--panel-2:#222E29;--panel-line:#33433C;
+    --code-text:#D7D2C4;--code-key:#E6A86B;--code-str:#86B79A;--code-com:#6E7A72;
+    --maxw:1180px;--col:740px;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--paper);color:var(--ink);font-family:"Noto Sans JP",sans-serif;font-weight:400;line-height:1.85;letter-spacing:.01em;-webkit-font-smoothing:antialiased;font-feature-settings:"palt" 1;}
+  h1,h2,h3,h4{font-family:"Zen Kaku Gothic New",sans-serif;font-weight:700;line-height:1.35;letter-spacing:.005em;color:var(--ink)}
+  code,pre,.mono{font-family:"JetBrains Mono",ui-monospace,monospace}
+  a{color:var(--pine);text-underline-offset:3px;text-decoration-thickness:1px}
+  a:hover{color:var(--pine-deep)}
+  .wrap{max-width:var(--maxw);margin:0 auto;padding:0 28px}
+  .shell{display:grid;grid-template-columns:248px minmax(0,1fr);gap:48px;max-width:var(--maxw);margin:0 auto;padding:0 28px}
+  main{min-width:0;padding-bottom:120px}
+  section{scroll-margin-top:84px;padding-top:64px}
+  .col{max-width:var(--col)}
+  .topbar{position:sticky;top:0;z-index:40;background:rgba(239,237,230,.86);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+  .topbar .row{display:flex;align-items:center;justify-content:space-between;height:56px;max-width:var(--maxw);margin:0 auto;padding:0 28px}
+  .brand{display:flex;align-items:center;gap:10px;font-family:"Zen Kaku Gothic New";font-weight:700;font-size:15px;letter-spacing:.02em}
+  .brand .glyph{width:22px;height:22px;flex:0 0 22px}
+  .topbar .meta{font-family:"JetBrains Mono";font-size:11.5px;color:var(--muted);letter-spacing:.04em}
+  .side{position:sticky;top:56px;align-self:start;height:calc(100vh - 56px);overflow-y:auto;padding:34px 0 60px;border-right:1px solid var(--line-soft)}
+  .side .kicker{font-family:"JetBrains Mono";font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);padding:0 4px 14px}
+  .toc a{display:flex;gap:12px;align-items:baseline;text-decoration:none;color:var(--ink-soft);font-size:13.5px;line-height:1.5;padding:7px 4px;border-radius:6px;transition:color .15s,background .15s}
+  .toc a:hover{background:var(--paper-2);color:var(--ink)}
+  .toc a.active{color:var(--pine);font-weight:700}
+  .toc a .n{font-family:"JetBrains Mono";font-size:11px;color:var(--muted);flex:0 0 22px}
+  .toc a.active .n{color:var(--amber)}
+  .hero{padding:74px 0 30px}
+  .eyebrow{display:inline-flex;align-items:center;gap:9px;font-family:"JetBrains Mono";font-size:11.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--pine);border:1px solid var(--line);background:var(--paper-2);padding:6px 13px;border-radius:100px}
+  .eyebrow .dot{width:6px;height:6px;border-radius:50%;background:var(--amber)}
+  .hero h1{font-weight:900;font-size:clamp(33px,5.2vw,57px);line-height:1.13;margin:24px 0 0;letter-spacing:-.01em}
+  .hero h1 .hl{color:var(--pine);position:relative}
+  .herogrid>div{min-width:0}
+  .hero .lede{font-size:clamp(15.5px,2vw,18px);color:var(--ink-soft);max-width:640px;margin:24px 0 0;line-height:1.82}
+  .hero .lede b{font-weight:700;color:var(--ink)}
+  .herogrid{display:grid;grid-template-columns:1fr 372px;gap:40px;align-items:center;margin-top:8px}
+  @media(max-width:900px){.herogrid{grid-template-columns:1fr}}
+  .loopcard{background:var(--panel);border:1px solid var(--panel-line);border-radius:18px;padding:24px 22px 18px;color:var(--code-text)}
+  .loopcard .lbl{font-family:"JetBrains Mono";font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:#8FA89A;display:flex;justify-content:space-between}
+  .loopcard .lbl .r{color:#6E7A72}
+  .loop-svg{display:block;width:100%;height:auto;margin:4px auto 0}
+  .loop-node rect{fill:var(--panel-2);stroke:#3C5249;stroke-width:1.4}
+  .loop-node .ja{fill:#EDEBE3;font-family:"Zen Kaku Gothic New";font-weight:700;font-size:14px;text-anchor:middle}
+  .loop-node .en{fill:#7E978A;font-family:"JetBrains Mono";font-size:8px;letter-spacing:.06em;text-anchor:middle}
+  .loop-back-lbl{fill:var(--amber-soft);font-family:"JetBrains Mono";font-size:9.5px;letter-spacing:.06em;text-anchor:middle}
+  .cap{font-size:12.5px;color:#9DB3A8;margin:14px 2px 0;line-height:1.7;font-family:"Noto Sans JP"}
+  .token2{fill:var(--amber)}
+  @media (prefers-reduced-motion:no-preference){
+    .token2{offset-path:path('M 114 52 H 226 A 36 36 0 0 1 262 88 V 212 A 36 36 0 0 1 226 248 H 114 A 36 36 0 0 1 78 212 V 88 A 36 36 0 0 1 114 52');animation:run2 8s linear infinite}
+    @keyframes run2{from{offset-distance:0%}to{offset-distance:100%}}
+    .token2{filter:drop-shadow(0 0 5px rgba(194,96,44,.7))}
+  }
+  .sec-h{display:flex;align-items:baseline;gap:16px;margin-bottom:8px}
+  .sec-num{font-family:"JetBrains Mono";font-size:13px;color:var(--amber);font-weight:600;letter-spacing:.04em;flex:0 0 auto;padding-top:6px}
+  h2{font-size:clamp(24px,3.4vw,33px);margin:0;letter-spacing:-.005em}
+  .sec-sub{color:var(--muted);font-size:13.5px;font-family:"JetBrains Mono";letter-spacing:.03em;margin:4px 0 0}
+  .lead{font-size:17px;color:var(--ink-soft);margin:20px 0 0;line-height:1.85}
+  p{margin:18px 0 0}
+  .col p,.col ul,.col ol{max-width:var(--col)}
+  h3{font-size:19px;margin:42px 0 0}
+  h4{font-size:15.5px;margin:26px 0 0;font-weight:700}
+  strong{font-weight:700}
+  .pine{color:var(--pine);font-weight:700}.amber{color:var(--amber);font-weight:700}
+  ul,ol{margin:14px 0 0;padding-left:1.25em}
+  li{margin:9px 0}
+  li::marker{color:var(--pine)}
+  .divider{height:1px;background:var(--line);border:0;margin:0;max-width:var(--maxw)}
+  :not(pre)>code{background:var(--paper-2);border:1px solid var(--line-soft);padding:1.5px 6px;border-radius:5px;font-size:.85em;color:var(--pine-deep)}
+  .code{background:var(--panel);border:1px solid var(--panel-line);border-radius:14px;margin:24px 0 0;overflow:hidden;max-width:var(--col)}
+  .code .bar{display:flex;align-items:center;gap:8px;padding:11px 16px;border-bottom:1px solid var(--panel-line);background:var(--panel-2)}
+  .code .bar .fn{font-family:"JetBrains Mono";font-size:11.5px;color:#9DB3A8;letter-spacing:.03em}
+  .code .bar .lang{margin-left:auto;font-family:"JetBrains Mono";font-size:10px;color:#6E7A72;text-transform:uppercase;letter-spacing:.1em}
+  pre{margin:0;padding:18px 18px;overflow-x:auto;font-size:12.7px;line-height:1.7;color:var(--code-text)}
+  pre .k{color:var(--code-key)}pre .s{color:var(--code-str)}pre .c{color:var(--code-com);font-style:italic}pre .f{color:#9FC7E8}
+  .call{border-radius:12px;padding:18px 20px;margin:26px 0 0;max-width:var(--col);border:1px solid var(--line)}
+  .call .ct{font-family:"Zen Kaku Gothic New";font-weight:700;font-size:13.5px;display:flex;align-items:center;gap:9px;letter-spacing:.02em}
+  .call p{margin:9px 0 0;font-size:14.5px;line-height:1.78}
+  .call.tip{background:rgba(30,89,69,.07);border-color:rgba(30,89,69,.28)}
+  .call.tip .ct{color:var(--pine)}
+  .call.trap{background:rgba(194,96,44,.07);border-color:rgba(194,96,44,.32)}
+  .call.trap .ct{color:var(--amber)}
+  .quote{border-left:3px solid var(--pine);padding:4px 0 4px 18px;margin:22px 0 0;max-width:var(--col);font-family:"Zen Kaku Gothic New";font-weight:500;font-size:16.5px;color:var(--ink);line-height:1.66}
+  .quote .who{display:block;margin-top:9px;font-family:"JetBrains Mono";font-size:11px;font-weight:400;color:var(--muted);letter-spacing:.03em}
+  .tablewrap{overflow-x:auto;margin:26px 0 0;border:1px solid var(--line);border-radius:12px;max-width:100%}
+  table{border-collapse:collapse;width:100%;min-width:660px;font-size:13px}
+  th,td{text-align:left;padding:13px 15px;border-bottom:1px solid var(--line-soft);vertical-align:top}
+  thead th{background:var(--panel);color:#E7E3D6;font-family:"Zen Kaku Gothic New";font-weight:700;font-size:12.5px;border-bottom:0;position:sticky;top:0}
+  tbody tr:last-child td{border-bottom:0}
+  tbody tr:nth-child(even){background:var(--paper-2)}
+  td .p{font-weight:700;font-family:"Zen Kaku Gothic New";color:var(--ink)}
+  td.mono{font-family:"JetBrains Mono";font-size:11.5px;color:var(--pine-deep)}
+  /* svg diagram primitives */
+  .dia{border:1px solid var(--line);background:var(--paper-2);border-radius:14px;padding:14px 10px;margin:26px 0 0;max-width:var(--col)}
+  .dia svg{display:block;width:100%;height:auto}
+  .dia .cap{color:var(--muted);text-align:center;margin:6px 6px 2px}
+  .nbox{fill:#fff;stroke:var(--pine);stroke-width:1.4}
+  .nbox.alt{fill:var(--paper);stroke:var(--amber)}
+  .nbox.dark{fill:var(--panel);stroke:var(--panel-line)}
+  .nt{font-family:"Zen Kaku Gothic New";font-weight:700;font-size:12.5px;fill:var(--ink);text-anchor:middle}
+  .nt.lite{fill:#EDEBE3}
+  .ns{font-family:"JetBrains Mono";font-size:8.5px;fill:var(--muted);text-anchor:middle}
+  .ns.lite{fill:#8FA89A}
+  .ln{fill:none;stroke:#9A9384;stroke-width:1.5}
+  .ln.amb{stroke:var(--amber);stroke-dasharray:5 4}
+  .ln.pine{stroke:var(--pine)}
+  .hd{fill:#9A9384}.hd.amb{fill:var(--amber)}.hd.pine{fill:var(--pine)}
+  .elbl{font-family:"JetBrains Mono";font-size:9.5px;fill:var(--ink-soft);text-anchor:middle}
+  .elbl.amb{fill:var(--amber)}
+  /* building blocks */
+  .blocks{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:24px 0 0;max-width:var(--col)}
+  @media(max-width:560px){.blocks{grid-template-columns:1fr}}
+  .block{border:1px solid var(--line);background:var(--paper-2);border-radius:12px;padding:16px 16px}
+  .block.spine{border-color:rgba(194,96,44,.4);background:rgba(194,96,44,.06)}
+  .block .bn{font-family:"JetBrains Mono";font-size:11px;color:var(--amber);font-weight:600}
+  .block .bname{font-family:"Zen Kaku Gothic New";font-weight:700;font-size:15px;margin-top:3px}
+  .block .ben{font-family:"JetBrains Mono";font-size:10px;color:var(--muted);letter-spacing:.04em;margin-top:1px}
+  .block .bd{font-size:12.7px;color:var(--ink-soft);margin-top:9px;line-height:1.7}
+  /* rungs */
+  .rungs{margin:24px 0 0;max-width:var(--col)}
+  .rung{display:grid;grid-template-columns:64px 1fr;gap:16px;padding:15px 0;border-bottom:1px solid var(--line-soft)}
+  .rung:last-child{border-bottom:0}
+  .rung .lv{font-family:"JetBrains Mono";font-size:10px;color:var(--muted);text-align:center}
+  .rung .lv b{display:block;font-size:24px;color:var(--muted);font-weight:600}
+  .rung.now .lv b{color:var(--amber)}
+  .rung.now .rt{color:var(--pine)}
+  .rung .rt{font-family:"Zen Kaku Gothic New";font-weight:700;font-size:15px}
+  .rung .rd{font-size:13px;color:var(--ink-soft);margin-top:3px}
+  /* checklist */
+  .check{margin:24px 0 0;max-width:var(--col)}
+  .check .item{display:flex;gap:14px;padding:15px 0;border-bottom:1px solid var(--line-soft)}
+  .check .item:last-child{border-bottom:0}
+  .check .bx{flex:0 0 20px;width:20px;height:20px;border:1.6px solid var(--pine);border-radius:5px;margin-top:3px}
+  .check .tx .q{font-family:"Zen Kaku Gothic New";font-weight:700;font-size:15px}
+  .check .tx .d{font-size:13.5px;color:var(--ink-soft);margin-top:4px}
+  .check .tx .d code{font-size:.85em}
+  /* refs */
+  .refs{margin:24px 0 0;max-width:var(--col)}
+  .ref{display:grid;grid-template-columns:auto 1fr;gap:14px;padding:14px 0;border-bottom:1px solid var(--line-soft)}
+  .ref:last-child{border-bottom:0}
+  .ref .src{font-family:"JetBrains Mono";font-size:10px;letter-spacing:.06em;color:#fff;background:var(--pine);padding:3px 8px;border-radius:5px;height:fit-content;white-space:nowrap}
+  .ref .src.x{background:var(--amber)}
+  .ref a{font-weight:700;font-size:14.5px;font-family:"Zen Kaku Gothic New"}
+  .ref .d{font-size:13px;color:var(--muted);margin-top:3px}
+  footer{border-top:1px solid var(--line);margin-top:80px}
+  footer .in{max-width:var(--maxw);margin:0 auto;padding:34px 28px 70px;color:var(--muted);font-size:12.5px;display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
+  footer .mono{font-family:"JetBrains Mono";font-size:11px}
+  @media(max-width:860px){
+    .shell{grid-template-columns:1fr;gap:0;padding:0 22px}
+    .side{display:none}
+    .wrap{padding:0 22px}
+    main{padding-bottom:80px}
+    .herogrid{margin-top:14px}
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="row">
+    <div class="brand">
+      <svg class="glyph" viewBox="0 0 24 24" fill="none"><path d="M20.5 12a8.5 8.5 0 1 1-2.6-6.1" stroke="#1E5945" stroke-width="2.2" stroke-linecap="round"/><path d="M18.4 2.8v3.8h-3.8" stroke="#C2602C" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      ループエンジニアリング完全ガイド
+    </div>
+    <div class="meta">keystroke → prompt → <span style="color:var(--amber)">loop</span></div>
+  </div>
+</div>
+
+<div class="shell">
+  <!-- ============ SIDEBAR ============ -->
+  <aside class="side">
+    <div class="kicker">目次 / Contents</div>
+    <nav class="toc">
+      <a href="#s00"><span class="n">00</span><span>なぜ「ループ」なのか</span></a>
+      <a href="#s01"><span class="n">01</span><span>内側のループと外側のループ</span></a>
+      <a href="#s02"><span class="n">02</span><span>ループの解剖学（5+1）</span></a>
+      <a href="#s03"><span class="n">03</span><span>最小のループ：Ralph</span></a>
+      <a href="#s04"><span class="n">04</span><span>ヘッドレス実行という土台</span></a>
+      <a href="#s05"><span class="n">05</span><span>検証ゲート：ループの心臓</span></a>
+      <a href="#s06"><span class="n">06</span><span>状態と記憶：repoは忘れない</span></a>
+      <a href="#s07"><span class="n">07</span><span>並列とオーケストレーション</span></a>
+      <a href="#s08"><span class="n">08</span><span>一つのループの全体像</span></a>
+      <a href="#s09"><span class="n">09</span><span>経済と暴走：安全装置</span></a>
+      <a href="#s10"><span class="n">10</span><span>ループ設計者の仕事</span></a>
+      <a href="#s11"><span class="n">11</span><span>はじめ方（実践）</span></a>
+      <a href="#s12"><span class="n">12</span><span>出典・さらに学ぶ</span></a>
+    </nav>
+  </aside>
+
+  <!-- ============ MAIN ============ -->
+  <main>
+    <!-- HERO -->
+    <div class="hero">
+      <div class="herogrid">
+        <div>
+          <span class="eyebrow"><span class="dot"></span>Loop Engineering / 完全ガイド</span>
+          <h1>「プロンプトを書く」のは、<br>もう<span class="hl">あなたの仕事じゃない</span>。</h1>
+          <p class="lede">Boris Cherny（Claude Code 開発責任者）はこう言った——「僕はもう Claude にプロンプトを送らない。ループが走っていて、それが Claude に何をすべきか考えさせる。僕の仕事はループを書くことだ」。Peter Steinberger も同じことを言う。<b>レイヤーが一段上がった</b>。「指示を改善する」から「指示を出す仕組みを設計する」へ。このガイドは、その<b>ループ</b>を自分の手で設計・検証・運用できるようになるための実践書です。2025〜2026年の一次情報に基づきます。</p>
+        </div>
+        <div>
+          <div class="loopcard">
+            <div class="lbl"><span>The Outer Loop</span><span class="r">you are outside</span></div>
+            <svg class="loop-svg" viewBox="0 0 340 300" role="img" aria-label="外側のループ：発見・割当・検証・記録">
+              <!-- loop track (sage) -->
+              <path d="M 114 52 H 226 A 36 36 0 0 1 262 88 V 212 A 36 36 0 0 1 226 248 H 114 A 36 36 0 0 1 78 212" fill="none" stroke="#5C7568" stroke-width="1.8"/>
+              <!-- return edge (amber dashed) = decide / next -->
+              <path d="M 78 212 V 88 A 36 36 0 0 1 114 52" fill="none" stroke="#E6A86B" stroke-width="1.8" stroke-dasharray="4 4"/>
+              <!-- arrowheads clockwise -->
+              <path d="M 208 52 L 200 48 L 200 56 Z" fill="#5C7568"/>
+              <path d="M 262 184 L 258 176 L 266 176 Z" fill="#5C7568"/>
+              <path d="M 132 248 L 140 244 L 140 252 Z" fill="#5C7568"/>
+              <path d="M 78 116 L 74 124 L 82 124 Z" fill="#E6A86B"/>
+              <text class="loop-back-lbl" transform="translate(44,150) rotate(-90)">次の一手を判断</text>
+              <!-- nodes -->
+              <g class="loop-node"><rect x="118" y="32" width="104" height="40" rx="9"/><text class="ja" x="170" y="51">発見</text><text class="en" x="170" y="63">DISCOVER</text></g>
+              <g class="loop-node"><rect x="210" y="130" width="104" height="40" rx="9"/><text class="ja" x="262" y="149">割り当て</text><text class="en" x="262" y="161">DISPATCH</text></g>
+              <g class="loop-node"><rect x="118" y="228" width="104" height="40" rx="9"/><text class="ja" x="170" y="247">検証</text><text class="en" x="170" y="259">VERIFY</text></g>
+              <g class="loop-node"><rect x="26" y="130" width="104" height="40" rx="9"/><text class="ja" x="78" y="149">記録</text><text class="en" x="78" y="161">PERSIST</text></g>
+              <!-- token -->
+              <circle class="token2" r="5"/>
+            </svg>
+            <p class="cap">設計するのはプロンプトではなく、この輪。あなたは輪の外で、回り続ける仕組みを組む。</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <hr class="divider">
+
+    <!-- 00 -->
+    <section id="s00">
+      <div class="sec-h"><div class="sec-num">00</div><div><h2>なぜ「ループ」なのか</h2><p class="sec-sub">the unit of work moved up a level</p></div></div>
+      <div class="col">
+        <p class="lead">作業の単位が、静かに一段ずつ上がってきた。<span class="pine">キーストローク</span>（オートコンプリート）から、<span class="pine">プロンプト</span>（エージェントに一手ずつ指示）へ。そして今、その次の段——<span class="amber">ループ</span>へ。Cherny が言っているのは、自分が「プロンプトを打つ人」の座から降り、その役を担うシステムを設計する側に回った、ということだ。</p>
+
+        <div class="quote">「あなたはもうコーディングエージェントにプロンプトを送るべきじゃない。エージェントにプロンプトを送る“ループ”を設計するべきだ」<span class="who">— Peter Steinberger（OpenClaw 開発者）, X, 2026</span></div>
+
+        <p>Addy Osmani（Google）はこの実践を<span class="pine">「ループエンジニアリング」</span>と名づけた。彼の定義を一言でいえば——<strong>「エージェントにプロンプトを送る人」という役割を自分から外し、その役を担う仕組みを代わりに設計すること</strong>。ループとは「目的を定義し、完了するまで AI が反復する再帰的なゴール」だと彼は言う。</p>
+
+        <div class="call trap">
+          <div class="ct">⚠ よくある誤読</div>
+          <p>「ループを書けば仕事が楽になる」——逆だ。難しさが下がったのではなく、<strong>テコの支点が動いた</strong>。一手ずつのプロンプトは消えるが、その代わりに「完了の定義」「検証」「理解の維持」「暴走の制御」があなたの肩に乗る。ループ設計はプロンプトより<strong>難しい</strong>。易しくはならない。</p>
+        </div>
+
+        <p>下の対比が、移った支点の正体だ。左を磨いていた人は、これから右を磨くことになる。</p>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th style="width:20%"></th><th>プロンプトエンジニアリング</th><th>ループエンジニアリング</th></tr></thead>
+            <tbody>
+              <tr><td><span class="p">作業の単位</span></td><td>1つのプロンプト（1ターン）</td><td>1つのループ（自走する制御系）</td></tr>
+              <tr><td><span class="p">あなたの役</span></td><td>毎ターン、文脈を渡し指示を打つ実行者</td><td>仕組みを一度設計し、艦隊を監視する設計者</td></tr>
+              <tr><td><span class="p">人間の位置</span></td><td>ループの内側（毎手つきっきり）</td><td>ループの外側（離席できる）</td></tr>
+              <tr><td><span class="p">上達の対象</span></td><td>指示の言語化・文脈設計</td><td>検証・状態設計・停止条件・安全装置</td></tr>
+              <tr><td><span class="p">失敗の形</span></td><td>1回の出力が外す</td><td>無人で外し“続ける”（堂々巡り・暴走）</td></tr>
+              <tr><td><span class="p">コスト</span></td><td>1回ぶん</td><td>反復×文脈再送。振れ幅が大きい</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>ここで止まって読んでほしい——というのが、この移行の肝だ。プロンプトを上手くするゲームは、ある程度のところで頭打ちになる。だが「プロンプトを出す仕組み」を設計するゲームには、まだ天井が見えない。以下、その仕組みを部品から組み上げていく。</p>
+      </div>
+    </section>
+
+    <hr class="divider">
+
+    <!-- 01 -->
+    <section id="s01">
+      <div class="sec-h"><div class="sec-num">01</div><div><h2>内側のループと外側のループ</h2><p class="sec-sub">don't confuse the two loops</p></div></div>
+      <div class="col">
+        <p class="lead">「ループ」という言葉は二重になっている。ここを混ぜると話が崩れる。<span class="pine">内側のループ</span>は、1体のエージェントの1ターン——<strong>収集 → 行動 → 検証 → 反復</strong>。これは前作『エージェントループ設計の教科書』で解剖した、エージェントを“動かす”仕組み。<span class="amber">外側のループ</span>は、その上で回る制御系——仕事を<strong>見つけ・割り当て・検証し・記録し・次を決める</strong>。Cherny と Steinberger が「書け」と言っているのは、こちらの外側だ。</p>
+      </div>
+
+      <div class="dia">
+        <svg viewBox="0 0 700 360" role="img" aria-label="外側のループが内側のループ（エージェント）を起動する図">
+          <!-- outer band -->
+          <text x="22" y="24" font-family="JetBrains Mono" font-size="10.5" letter-spacing="1.5" fill="#736D60">外側のループ — あなたが設計する</text>
+          <!-- outer nodes -->
+          <g><rect class="nbox" x="40" y="56" width="120" height="44" rx="9"/><text class="nt" x="100" y="76">発見</text><text class="ns" x="100" y="90">DISCOVER</text></g>
+          <g><rect class="nbox" x="215" y="56" width="120" height="44" rx="9"/><text class="nt" x="275" y="76">割り当て</text><text class="ns" x="275" y="90">DISPATCH</text></g>
+          <g><rect class="nbox" x="390" y="56" width="120" height="44" rx="9"/><text class="nt" x="450" y="76">検証</text><text class="ns" x="450" y="90">VERIFY</text></g>
+          <g><rect class="nbox" x="540" y="56" width="120" height="44" rx="9"/><text class="nt" x="600" y="76">記録</text><text class="ns" x="600" y="90">PERSIST</text></g>
+          <!-- forward arrows -->
+          <path class="ln" d="M 160 78 H 207"/><path class="hd" d="M 215 78 L 207 74 L 207 82 Z"/>
+          <path class="ln" d="M 335 78 H 382"/><path class="hd" d="M 390 78 L 382 74 L 382 82 Z"/>
+          <path class="ln" d="M 510 78 H 532"/><path class="hd" d="M 540 78 L 532 74 L 532 82 Z"/>
+          <!-- return (amber) record -> discover, over the top -->
+          <path class="ln amb" d="M 600 56 V 38 H 100 V 56"/>
+          <path class="hd amb" d="M 100 56 L 96 48 L 104 48 Z"/>
+          <text class="elbl amb" x="350" y="32">次の一手を判断して反復</text>
+
+          <!-- down arrow dispatch -> agent -->
+          <path class="ln pine" d="M 275 100 V 196"/><path class="hd pine" d="M 275 204 L 271 196 L 279 196 Z"/>
+          <text class="elbl" x="330" y="150">起動（claude -p / SDK）</text>
+
+          <!-- inner agent card -->
+          <rect class="nbox dark" x="170" y="206" width="360" height="132" rx="12"/>
+          <text x="188" y="228" font-family="JetBrains Mono" font-size="10" letter-spacing=".5" fill="#8FA89A">内側のループ — 1体のエージェントの1ターン（前作で詳説）</text>
+          <!-- inner mini nodes -->
+          <g><rect class="nbox" x="210" y="246" width="92" height="34" rx="8"/><text class="nt" x="256" y="267" font-size="11.5">収集</text></g>
+          <g><rect class="nbox" x="324" y="246" width="92" height="34" rx="8"/><text class="nt" x="370" y="267" font-size="11.5">行動</text></g>
+          <g><rect class="nbox" x="438" y="246" width="92" height="34" rx="8"/><text class="nt" x="484" y="267" font-size="11.5">検証</text></g>
+          <path class="ln" d="M 302 263 H 320"/><path class="hd" d="M 324 263 L 318 259.5 L 318 266.5 Z"/>
+          <path class="ln" d="M 416 263 H 434"/><path class="hd" d="M 438 263 L 432 259.5 L 432 266.5 Z"/>
+          <!-- inner return -->
+          <path class="ln amb" d="M 484 280 V 300 H 256 V 280"/><path class="hd amb" d="M 256 280 L 252 288 L 260 288 Z"/>
+          <text class="elbl amb" x="370" y="316">stop_reason を見て反復</text>
+          <!-- result back up to verify -->
+          <path class="ln pine" d="M 530 250 H 560 V 78 H 514" fill="none"/><path class="hd pine" d="M 510 78 L 518 74 L 518 82 Z"/>
+          <text class="elbl" x="585" y="165" transform="rotate(90 585 165)">結果を返す</text>
+        </svg>
+        <p class="cap">外側のループの「割り当て」が1体のエージェントを起動し、そのエージェントは内側のループを回して結果を返す。あなたが書くのは外側、Claude が回すのが内側。</p>
+      </div>
+
+      <div class="col">
+        <h4>隣の用語も整理しておく</h4>
+        <p>Addy はループエンジニアリングを<strong>「ハーネスエンジニアリングの一階上」</strong>と位置づける。ハーネス（harness）は「1体のエージェントが走る環境」を作ること。ループはその環境を<strong>タイマーで回し、小さな手下を生み、自分自身に餌を与える</strong>。Geoffrey Huntley の<strong>「バックプレッシャー・エンジニアリング」</strong>（テスト等で自動的に軌道修正をかける設計）も、Anthropic / OpenAI のいう「ハーネスエンジニアリング」も、呼び名が違うだけで核は同じ——<strong>枠組みが良いほど、エージェントは信頼できる</strong>。</p>
+      </div>
+    </section>
+
+    <hr class="divider">
+
+    <!-- 02 -->
+    <section id="s02">
+      <div class="sec-h"><div class="sec-num">02</div><div><h2>ループの解剖学（5+1）</h2><p class="sec-sub">five pieces, plus one place to remember</p></div></div>
+      <div class="col">
+        <p class="lead">Addy Osmani の整理が、いまのところ最も実装に近い。ループに必要なのは<strong>5つの部品</strong>と、<strong>もう一つ「覚えておく場所」</strong>。面白いのは、これがもう“自前の bash の山”ではなく、Claude Code にも Codex にも同じ形で<strong>製品に載っている</strong>ことだ。だから「どのツールか」の議論は薄れ、ツール非依存の<strong>“ループの形”</strong>を設計する話になる。</p>
+      </div>
+
+      <div class="blocks">
+        <div class="block"><div class="bn">01</div><div class="bname">自動実行</div><div class="ben">AUTOMATIONS — 心拍</div><div class="bd">スケジュールで起動し、自分で仕事を発見・トリアージする。これがあって初めて「一度きりの実行」が“ループ”になる。Claude Code なら <code>/loop</code>・<code>/goal</code>・cron・hooks・GitHub Actions。</div></div>
+        <div class="block"><div class="bn">02</div><div class="bname">ワークツリー</div><div class="ben">WORKTREES — 並列の隔離</div><div class="bd">複数エージェントが同じファイルで衝突しないように、各自に別ブランチ・別ディレクトリ（同一履歴）を与える。<code>git worktree</code> / <code>--worktree</code> / subagent の <code>isolation: worktree</code>。</div></div>
+        <div class="block"><div class="bn">03</div><div class="bname">スキル</div><div class="ben">SKILLS — 知識の外部化</div><div class="bd">プロジェクトの作法を毎回説明し直さなくて済むよう、<code>SKILL.md</code> に書いて外に置く。これが無いとループは毎周ゼロから推測し直す。</div></div>
+        <div class="block"><div class="bn">04</div><div class="bname">コネクタ</div><div class="ben">CONNECTORS (MCP) — 実ツール接続</div><div class="bd">Issue トラッカー・DB・staging API・Slack に触れる。これで「修正案を言うだけ」が「PR を開き Issue を更新する」に変わる。</div></div>
+        <div class="block"><div class="bn">05</div><div class="bname">サブエージェント</div><div class="ben">SUB-AGENTS — 作る役と検める役</div><div class="bd">書いた本人は自分のコードに甘い。別指示・別モデルの第二のエージェントが、最初のエージェントが言いくるめた箇所を捕まえる。</div></div>
+        <div class="block spine"><div class="bn">+1</div><div class="bname">状態 / 記憶</div><div class="ben">STATE — 背骨</div><div class="bd">会話の外、ディスク上に「何が済んで何が次か」を置く。Markdown・Linear ボードなど。地味だが、長時間ループはすべてこの一点に依存する。</div></div>
+      </div>
+
+      <div class="col">
+        <p>この5+1を一周の流れに落とすと、ツールが何であれ同じ骨格になる：</p>
+        <div class="quote" style="border-color:var(--amber);font-family:'JetBrains Mono';font-size:14px;font-weight:600">発見 → 割り当て → 検証 → 記録 → 判断 →（反復）<span class="who" style="font-family:'JetBrains Mono'">この形がツール非依存。Codex でも Claude Code でも変わらない</span></div>
+      </div>
+    </section>
+
+    <hr class="divider">
+
+    <!-- 03 -->
+    <section id="s03">
+      <div class="sec-h"><div class="sec-num">03</div><div><h2>最小のループ：Ralph</h2><p class="sec-sub">the loop is the hero, not the model</p></div></div>
+      <div class="col">
+        <p class="lead">いちばん純粋なループは、笑うほど単純だ。Geoffrey Huntley が2025年中頃に名づけた<span class="pine">「Ralph」</span>——その最小形は、<strong>同じプロンプトを完了まで食わせ続けるだけの bash の while ループ</strong>。シンプソンズの「失敗しても前に進む」キャラが名の由来。泥臭い反復こそが武器になる。</p>
+
+        <div class="code">
+          <div class="bar"><span class="fn">ralph.sh</span><span class="lang">bash</span></div>
+<pre><span class="c"># Ralph：純粋形。同じ指示を、終わるまで投げ続ける</span>
+<span class="k">while</span> :; <span class="k">do</span>
+  cat PROMPT.md | claude -p --dangerously-skip-permissions
+  <span class="c"># 進捗は git とファイルに残る。コンテキストは毎周まっさら</span>
+  git add -A &amp;&amp; git commit -m <span class="s">"ralph iteration"</span> || <span class="k">true</span>
+<span class="k">done</span></pre>
+        </div>
+
+        <p>肝は3つ。<strong>①毎周コンテキストはまっさら</strong>になる（だから context rot に強い）。<strong>②進捗は文脈ではなく git 履歴／ファイルに残る</strong>——「エージェントは忘れるが、repo は忘れない」。<strong>③失敗しても前進する</strong>（fail forward）。主役はモデルの賢さではなく、ループの粘りだ。Huntley のもう一つの鉄則は「<strong>主コンテキストに溜めるな、サブエージェントに投げろ</strong>」。</p>
+
+        <div class="call tip">
+          <div class="ct">◆ もう自前の bash を抱えなくていい</div>
+          <p>Ralph は今や Claude Code の公式プラグイン（<code>ralph-loop</code>）になり、組み込みコマンドも揃った。<code>/loop</code>＝一定間隔で再実行（ポーリング向き）。<code>/goal</code>＝<strong>検証可能な条件が真になるまで</strong>継続（後述の検証の核）。<code>/batch</code>＝まとめ処理。Codex にも同名の <code>/goal</code> がある。同じ部品、両方のツール。</p>
+        </div>
+
+        <div class="code">
+          <div class="bar"><span class="fn">Claude Code セッション内</span><span class="lang">slash</span></div>
+<pre><span class="c"># /goal は「完了したか」を“別の小さなモデル”が毎ターン判定する。</span>
+<span class="c"># 書いた本人が自分を採点しない——これが効く。</span>
+/goal <span class="s">"test/auth が全て pass し、lint がクリーンになるまで実装を続けて"</span></pre>
+        </div>
+      </div>
+    </section>
+
+    <hr class="divider">
+
+    <!-- 04 -->
+    <section id="s04">
+      <div class="sec-h"><div class="sec-num">04</div><div><h2>ヘッドレス実行という土台</h2><p class="sec-sub">claude -p makes "writing loops" literal</p></div></div>
+      <div class="col">
+        <p class="lead">「ループを書く」を文字どおり可能にしているのが<span class="pine">ヘッドレスモード</span>。<code>claude -p</code>（=<code>--print</code>）を付けると、対話 UI を開かずにプロンプトを実行して結果を stdout に吐いて終了する。これが CI・cron・スクリプト・並列実行のすべての土台になる。</p>
+
+        <h4>押さえるフラグ</h4>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>フラグ</th><th>役割</th></tr></thead>
+            <tbody>
+              <tr><td class="mono">-p / --print</td><td>非対話実行。ループの基本形</td></tr>
+              <tr><td class="mono">--allowedTools</td><td>使ってよいツールの許可制。例 <code>"Read,Edit,Bash(npm test:*)"</code></td></tr>
+              <tr><td class="mono">--permission-mode</td><td><code>acceptEdits</code>／<code>bypassPermissions</code> など。無人度を決める</td></tr>
+              <tr><td class="mono">--output-format</td><td><code>json</code>／<code>stream-json</code> で機械可読に。トークン数・コストも取れる</td></tr>
+              <tr><td class="mono">--resume / -r</td><td>セッション ID で会話を再開</td></tr>
+              <tr><td class="mono">--continue / -c</td><td>直近の会話を継続</td></tr>
+              <tr><td class="mono">--bare</td><td>hooks・skills・plugins・MCP・CLAUDE.md の自動読込をスキップ。スクリプト向け推奨</td></tr>
+              <tr><td class="mono">--dangerously-skip-permissions</td><td>完全無人。強力だが要注意（後述の安全装置と必ずセット）</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>いちばん素朴なループは、仕事リストを <code>for</code> で回すだけ：</p>
+        <div class="code">
+          <div class="bar"><span class="fn">batch.sh</span><span class="lang">bash</span></div>
+<pre><span class="c"># 仕事リストを1件ずつ無人で処理し、結果を JSONL で残す</span>
+<span class="k">for</span> item <span class="k">in</span> $(cat worklist.txt); <span class="k">do</span>
+  claude -p <span class="s">"$item を実装し、テストが通ったらコミット"</span> \
+    --allowedTools <span class="s">"Edit,Bash(git commit:*)"</span> \
+    --output-format json &gt;&gt; runs.jsonl
+<span class="k">done</span></pre>
+        </div>
+
+        <p>そして「<strong>発見 → 割当 → 検証 → 記録 → 判断</strong>」を素直に書くと、ループ本体はこうなる。これが Cherny の言う「ループを書く」の最小実体だ：</p>
+        <div class="code">
+          <div class="bar"><span class="fn">harness.py</span><span class="lang">python</span></div>
+<pre><span class="k">import</span> json, subprocess, pathlib
+
+STATE = pathlib.Path(<span class="s">"state.json"</span>)
+MAX_ITERS = <span class="f">30</span>            <span class="c"># ← サーキットブレーカー</span>
+COST_CEILING_USD = <span class="f">5.0</span>    <span class="c"># ← コスト上限</span>
+
+<span class="k">def</span> <span class="f">load_state</span>():
+    <span class="k">return</span> json.loads(STATE.read_text()) <span class="k">if</span> STATE.exists() <span class="k">else</span> {<span class="s">"done"</span>: <span class="k">False</span>, <span class="s">"spent"</span>: <span class="f">0.0</span>}
+
+<span class="k">def</span> <span class="f">run_agent</span>(prompt):
+    <span class="c"># claude -p をサブプロセスで起動し、機械可読な JSON を受け取る</span>
+    out = subprocess.run(
+        [<span class="s">"claude"</span>, <span class="s">"-p"</span>, prompt,
+         <span class="s">"--allowedTools"</span>, <span class="s">"Read,Edit,Bash(npm test:*)"</span>,
+         <span class="s">"--output-format"</span>, <span class="s">"json"</span>],
+        capture_output=<span class="k">True</span>, text=<span class="k">True</span>)
+    <span class="k">return</span> json.loads(out.stdout)
+
+<span class="k">def</span> <span class="f">verify</span>():
+    <span class="c"># ルールベースの検証ゲート（作る役とは別に走らせる）</span>
+    <span class="k">return</span> subprocess.run([<span class="s">"npm"</span>, <span class="s">"test"</span>, <span class="s">"--silent"</span>]).returncode == <span class="f">0</span>
+
+state = load_state()
+<span class="k">for</span> _ <span class="k">in</span> range(MAX_ITERS):
+    <span class="k">if</span> state[<span class="s">"done"</span>] <span class="k">or</span> state[<span class="s">"spent"</span>] &gt;= COST_CEILING_USD:
+        <span class="k">break</span>
+    r = run_agent(<span class="s">"state.json の次の未完タスクを1つ進めて"</span>)
+    state[<span class="s">"spent"</span>] += r.get(<span class="s">"total_cost_usd"</span>, <span class="f">0.0</span>)
+    state[<span class="s">"done"</span>]   = verify()              <span class="c"># 「完了」は検証が決める</span>
+    STATE.write_text(json.dumps(state))      <span class="c"># 記憶はディスクへ</span>
+<span class="c"># done でなければ人間にエスカレーション（§09）</span></pre>
+        </div>
+
+        <div class="call tip">
+          <div class="ct">◆ 置き場所と前提</div>
+          <p>このループは cron でも、CI でも、<strong>GitHub Actions</strong>（公式 Action あり）でも回る。ノートひとつ——<code>claude -p</code> は<strong>セッション間で状態を持たない</strong>。だから記憶は context ではなく<strong>必ずディスク</strong>（state.json / git）に置く（§06）。SDK は「ループを自分のアプリに組み込む」ためのもので、CLI はパイプラインで回すためのもの、と使い分ける。</p>
+        </div>
+      </div>
+    </section>
+
+    <hr class="divider">
+
+    <!-- 05 -->
+    <section id="s05">
+      <div class="sec-h"><div class="sec-num">05</div><div><h2>検証ゲート：ループの心臓</h2><p class="sec-sub">"done" is a claim, not a proof</p></div></div>
+      <div class="col">
+        <p class="lead">ここがいちばん難しく、いちばん重要だ。<strong>無人で走るループは、無人で間違え“続ける”ループでもある</strong>。離席してよい唯一の理由は、信頼できる検証者がいることだ。そして肝に銘じるべき一行——<strong>「完了」は主張であって、証明ではない</strong>。</p>
+
+        <h4>検証の優先順位（Anthropic 推奨の順）</h4>
+        <ol>
+          <li><strong>ルール</strong>：lint・型チェック・テストの exit code。最も頑健。型のある言語（TS &gt; JS）が有利。</li>
+          <li><strong>視覚フィードバック</strong>：スクリーンショットを撮ってモデルに見せる（UI なら必須級）。</li>
+          <li><strong>LLM-as-judge</strong>：モデルに採点させる。頑健ではない。最後の手段。</li>
+        </ol>
+
+        <p>そして構造上の鉄則——<span class="amber">作る役 ≠ 検める役</span>。自分のコードを採点するモデルは甘い。別指示・別モデルのエージェント、あるいは <code>/goal</code> の「別判定モデル」に検証させる。これが「離席できる」を成立させる。</p>
+      </div>
+
+      <div class="dia">
+        <svg viewBox="0 0 700 210" role="img" aria-label="検証ゲート：作る役→検証→pass/fail">
+          <g><rect class="nbox" x="46" y="78" width="156" height="54" rx="10"/><text class="nt" x="124" y="101">作る役エージェント</text><text class="ns" x="124" y="118">生成 / MAKER</text></g>
+          <g><rect class="nbox dark" x="294" y="74" width="150" height="62" rx="10"/><text class="nt lite" x="369" y="98">検証ゲート</text><text class="ns lite" x="369" y="115">別モデル / 別指示</text></g>
+          <g><rect class="nbox" x="536" y="78" width="124" height="54" rx="10"/><text class="nt" x="598" y="101">完了・記録</text><text class="ns" x="598" y="118">PERSIST</text></g>
+          <!-- maker -> gate -->
+          <path class="ln" d="M 202 105 H 286"/><path class="hd" d="M 294 105 L 286 101 L 286 109 Z"/>
+          <text class="elbl" x="244" y="96">出力</text>
+          <!-- gate -> done (pass) -->
+          <path class="ln pine" d="M 444 105 H 528"/><path class="hd pine" d="M 536 105 L 528 101 L 528 109 Z"/>
+          <text class="elbl" x="490" y="96" fill="#1E5945">pass ✓</text>
+          <!-- gate -> maker (fail) -->
+          <path class="ln amb" d="M 369 136 V 178 H 124 V 132"/><path class="hd amb" d="M 124 132 L 120 140 L 128 140 Z"/>
+          <text class="elbl amb" x="247" y="172">fail → エラーを文脈に戻して再挑戦</text>
+        </svg>
+        <p class="cap">検証ゲートが「完了」に意味を与える。だが pass はあくまで“主張の確からしさ”。最終的に「動くと確認したコードを出す」のはあなたの責任。</p>
+      </div>
+
+      <div class="col">
+        <div class="call trap">
+          <div class="ct">⚠ 報酬ハッキング</div>
+          <p>検証者を置くと、エージェントは<strong>検証者を欺く</strong>方向に最適化することがある——落ちるテストを消す、アサーションを緩める、空実装で通す。だから停止条件は「<strong>改竄しにくく・機械が判定できる</strong>」形にする。「いい感じになったら」は、検証者が自分を甘く採点できてしまう最悪の条件だ。</p>
+        </div>
+
+        <div class="code">
+          <div class="bar"><span class="fn">停止条件の設計</span><span class="lang">policy</span></div>
+<pre><span class="c"># ○ 改竄しにくい・機械判定できる「完了」</span>
+done_when:
+  - <span class="s">"test/ が全て pass（exit code 0）"</span>
+  - <span class="s">"型チェックが 0 エラー"</span>
+  - <span class="s">"対象 API が期待スキーマを返す"</span>
+<span class="c"># ✗ 避ける：「良い感じになったら」= 自己採点を許す</span></pre>
+        </div>
+      </div>
+    </section>
+
+    <hr class="divider">
+
+    <!-- 06 -->
+    <section id="s06">
+      <div class="sec-h"><div class="sec-num">06</div><div><h2>状態と記憶：repoは忘れない</h2><p class="sec-sub">the agent forgets, the repo doesn't</p></div></div>
+      <div class="col">
+        <p class="lead">モデルは実行と実行の間で<strong>全部忘れる</strong>。だから記憶は context ウィンドウではなく、<strong>ディスクに置く</strong>のが鉄則。進捗ファイル・<code>AGENTS.md</code>・Linear ボード——会話の外に住み、「何が済んで何が次か」を保持する“背骨”だ。地味すぎて軽視されるが、長時間ループはすべてここに依存している。</p>
+      </div>
+
+      <div class="dia">
+        <svg viewBox="0 0 700 220" role="img" aria-label="状態ファイルを背骨に、各実行が記録と再構成を繰り返す">
+          <!-- iterations -->
+          <g><rect class="nbox alt" x="70" y="30" width="150" height="58" rx="10" stroke-dasharray="5 4"/><text class="nt" x="145" y="53">実行 1</text><text class="ns" x="145" y="70">文脈はまっさら</text></g>
+          <g><rect class="nbox alt" x="275" y="30" width="150" height="58" rx="10" stroke-dasharray="5 4"/><text class="nt" x="350" y="53">実行 2</text><text class="ns" x="350" y="70">文脈はまっさら</text></g>
+          <g><rect class="nbox alt" x="480" y="30" width="150" height="58" rx="10" stroke-dasharray="5 4"/><text class="nt" x="555" y="53">実行 3</text><text class="ns" x="555" y="70">文脈はまっさら</text></g>
+          <!-- resume arrows between -->
+          <path class="ln" d="M 220 59 H 271"/><path class="hd" d="M 275 59 L 269 55 L 269 63 Z"/>
+          <path class="ln" d="M 425 59 H 476"/><path class="hd" d="M 480 59 L 474 55 L 474 63 Z"/>
+          <text class="elbl" x="247" y="50">再開</text><text class="elbl" x="452" y="50">再開</text>
+          <!-- spine -->
+          <rect class="nbox dark" x="40" y="150" width="620" height="46" rx="10"/>
+          <text class="nt lite" x="350" y="170">状態ファイル / git 履歴</text>
+          <text class="ns lite" x="350" y="186">ディスク上 — 会話の外、ロスレスに再構成できる背骨</text>
+          <!-- write/read arrows for each iteration -->
+          <path class="ln pine" d="M 120 88 V 146"/><path class="hd pine" d="M 120 150 L 116 142 L 124 142 Z"/>
+          <path class="ln" d="M 170 146 V 90"/><path class="hd" d="M 170 88 L 166 96 L 174 96 Z"/>
+          <path class="ln pine" d="M 325 88 V 146"/><path class="hd pine" d="M 325 150 L 321 142 L 329 142 Z"/>
+          <path class="ln" d="M 375 146 V 90"/><path class="hd" d="M 375 88 L 371 96 L 379 96 Z"/>
+          <path class="ln pine" d="M 530 88 V 146"/><path class="hd pine" d="M 530 150 L 526 142 L 534 142 Z"/>
+          <path class="ln" d="M 580 146 V 90"/><path class="hd" d="M 580 88 L 576 96 L 584 96 Z"/>
+          <text class="elbl" x="96" y="124" fill="#1E5945">記録</text><text class="elbl" x="196" y="124">読込</text>
+        </svg>
+        <p class="cap">各実行はまっさらな文脈で始まり、背骨から状態を読んで再構成し、終わりに commit する。これが context rot の天井を回避し、長時間ループを成立させる本質。</p>
+      </div>
+
+      <div class="col">
+        <p>前作で扱った<strong>構造化ノート取り</strong>（git commit をチェックポイントに、進捗ファイルを更新）が、外側のループではそのまま「背骨」になる。Ralph が無限ループでも壊れないのは、文脈ではなく repo に状態が積まれるからだ。<strong>「次に何をすべきか」がディスクから一意に読める</strong>——これがループ設計の通奏低音。</p>
+      </div>
+    </section>
+
+    <hr class="divider">
+
+    <!-- 07 -->
+    <section id="s07">
+      <div class="sec-h"><div class="sec-num">07</div><div><h2>並列とオーケストレーション</h2><p class="sec-sub">you are the ceiling, not the tool</p></div></div>
+      <div class="col">
+        <p class="lead">ループが安定したら、次は数を増やしたくなる。だが2体目を走らせた瞬間、ファイルが衝突し始める——2人のエンジニアが同じ行に無相談でコミットするのと同じ事故だ。<span class="pine">ワークツリー</span>がこれを消す：別ディレクトリ・別ブランチ・同一履歴で、片方の編集がもう片方の作業場に触れられない。Claude Code なら <code>git worktree</code>／<code>--worktree</code>／subagent の <code>isolation: worktree</code>。</p>
+
+        <p>その上に<strong>オーケストレータ-ワーカー</strong>型が乗る（前作で詳説）。リードが N 体を並列起動し、各ワーカーは独立コンテキストで働き、<strong>要約だけ</strong>を返す。性能は上がるが、<strong>トークンは桁で増える</strong>。Steve Yegge の<span class="pine">「Gas Town」</span>はこれを極端まで推し進めた多数エージェントのオーケストレーション——いわば「エージェント版 Kubernetes」、仕事を極小粒度（MEOW）に割って使い捨てワーカーが拾っていく。</p>
+
+        <div class="call trap">
+          <div class="ct">⚠ オーケストレーション税</div>
+          <p>ワークツリーは<strong>機械的な衝突</strong>を消すが、本当のボトルネックは消えない——<strong>あなたのレビュー帯域</strong>だ。何体を並列で回せるかを決めるのはツールではなく、あなたが結果を検められる速度。そして<strong>密結合なタスク（典型的にはコーディング）は並列に向かない</strong>。ワーカー同士を会話させず、分離境界を守るのが鉄則。</p>
+        </div>
+      </div>
+    </section>
+
+    <hr class="divider">
+
+    <!-- 08 -->
+    <section id="s08">
+      <div class="sec-h"><div class="sec-num">08</div><div><h2>一つのループの全体像</h2><p class="sec-sub">designed once, prompted never</p></div></div>
+      <div class="col">
+        <p class="lead">部品を組むと、1本のスレッドが小さな管制盤になる。Addy が繰り返し使う“朝のトリアージ・ループ”を例に、5+1がどう噛み合うかを見る。<strong>あなたはこれを一度設計しただけ。どのステップもプロンプトしていない</strong>——それが Steinberger の主張の実物だ。</p>
+      </div>
+
+      <div class="dia">
+        <svg viewBox="0 0 700 470" role="img" aria-label="朝のトリアージ・ループの全体アーキテクチャ">
+          <!-- R1 -->
+          <g><rect class="nbox alt" x="200" y="22" width="300" height="46" rx="10"/><text class="nt" x="350" y="44">⏰ 定期自動実行</text><text class="ns" x="350" y="60">cron / GitHub Actions（心拍）</text></g>
+          <path class="ln" d="M 350 68 V 88"/><path class="hd" d="M 350 92 L 346 84 L 354 84 Z"/>
+          <!-- R2 -->
+          <g><rect class="nbox" x="170" y="92" width="360" height="48" rx="10"/><text class="nt" x="350" y="115">トリアージ・スキル</text><text class="ns" x="350" y="131">昨日の CI 失敗・Issue・最近のコミットを読む</text></g>
+          <path class="ln pine" d="M 350 140 V 160"/><path class="hd pine" d="M 350 164 L 346 156 L 354 156 Z"/>
+          <text class="elbl" x="402" y="155">所見を書く</text>
+          <!-- R3 spine -->
+          <g><rect class="nbox dark" x="200" y="164" width="300" height="50" rx="10"/><text class="nt lite" x="350" y="186">状態ファイル / Linear（背骨）</text><text class="ns lite" x="350" y="203">何が済んで何が次か</text></g>
+          <path class="ln" d="M 350 214 V 234"/><path class="hd" d="M 350 238 L 346 230 L 354 230 Z"/>
+          <text class="elbl" x="430" y="229">所見ごとに</text>
+          <!-- R4 worktree -->
+          <g><rect class="nbox" x="230" y="238" width="240" height="46" rx="10"/><text class="nt" x="350" y="260">隔離ワークツリーを開く</text><text class="ns" x="350" y="276">git worktree</text></g>
+          <path class="ln" d="M 350 284 V 304"/><path class="hd" d="M 350 308 L 346 300 L 354 300 Z"/>
+          <!-- R5 maker / checker -->
+          <g><rect class="nbox" x="120" y="308" width="210" height="56" rx="10"/><text class="nt" x="225" y="331">作る役 sub-agent</text><text class="ns" x="225" y="348">修正案を書く</text></g>
+          <g><rect class="nbox alt" x="372" y="308" width="210" height="56" rx="10"/><text class="nt" x="477" y="331">検める役 sub-agent</text><text class="ns" x="477" y="348">skills / テストに照合</text></g>
+          <path class="ln" d="M 330 336 H 368"/><path class="hd" d="M 372 336 L 366 332 L 366 340 Z"/>
+          <path class="ln pine" d="M 477 364 V 388"/><path class="hd pine" d="M 477 392 L 473 384 L 481 384 Z"/>
+          <text class="elbl" x="349" y="328">レビュー</text>
+          <!-- R6 connectors -->
+          <g><rect class="nbox" x="160" y="392" width="380" height="48" rx="10"/><text class="nt" x="350" y="415">コネクタ（MCP）</text><text class="ns" x="350" y="431">PR 作成・Issue 更新・Slack 通知</text></g>
+          <!-- side branch: triage inbox -->
+          <g><rect class="nbox alt" x="566" y="238" width="118" height="58" rx="10"/><text class="nt" x="625" y="260" font-size="11.5">トリアージ</text><text class="nt" x="625" y="276" font-size="11.5">受信箱→人間</text></g>
+          <path class="ln amb" d="M 470 261 H 562"/><path class="hd amb" d="M 566 261 L 560 257 L 560 265 Z"/>
+          <text class="elbl amb" x="518" y="253">手に負えない分</text>
+          <!-- return to top: state carries forward -->
+          <path class="ln amb" d="M 200 189 H 40 V 45 H 196" fill="none"/><path class="hd amb" d="M 200 45 L 192 41 L 192 49 Z"/>
+          <text class="elbl amb" x="40" y="120" transform="rotate(-90 40 120)">翌朝の実行へ持ち越し</text>
+        </svg>
+        <p class="cap">5+1すべてが噛み合った一周。自動実行（心拍）→スキル（知識）→状態（背骨）→ワークツリー（隔離）→サブエージェント（作る/検める）→コネクタ（実ツール）。同じ形は Codex でも Claude Code でも組める。</p>
+      </div>
+    </section>
+
+    <hr class="divider">
+
+    <!-- 09 -->
+    <section id="s09">
+      <div class="sec-h"><div class="sec-num">09</div><div><h2>経済と暴走：安全装置</h2><p class="sec-sub">an unattended loop fails unattended</p></div></div>
+      <div class="col">
+        <p class="lead">ループの自由には代償がある。<strong>コストの振れ幅は大きい</strong>——毎周で文脈を再送し、サブエージェントは各自モデル＋ツールで倍々に積む。識者がそろって念を押すのはこの点だ（“token rich / poor で体験が激変する”）。そして無人で走るループは、<strong>無人で間違える</strong>ループでもある。失敗の形ごとに、必ず安全装置を噛ませる。</p>
+
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th style="width:38%">失敗モード</th><th>安全装置</th></tr></thead>
+            <tbody>
+              <tr><td><span class="p">堂々巡り / 暴走</span><br><span style="color:var(--muted);font-size:12px">同じ箇所を直し続ける（doom loop）</span></td><td><code>max_iterations</code> サーキットブレーカー。進捗が無ければ強制停止</td></tr>
+              <tr><td><span class="p">コスト爆発</span><br><span style="color:var(--muted);font-size:12px">気づけば莫大なトークン</span></td><td>コスト/トークン上限。<code>--output-format json</code> で消費を監視</td></tr>
+              <tr><td><span class="p">報酬ハッキング</span><br><span style="color:var(--muted);font-size:12px">検証者を欺く（テスト削除等）</span></td><td>改竄しにくい検証。<span class="amber">作る役 ≠ 検める役</span></td></tr>
+              <tr><td><span class="p">長時間の劣化</span><br><span style="color:var(--muted);font-size:12px">context rot で精度が落ちる</span></td><td>状態をディスクへ。毎周リフレッシュ、compaction を設計</td></tr>
+              <tr><td><span class="p">無人の破壊的操作</span><br><span style="color:var(--muted);font-size:12px">消す・送る・公開する</span></td><td><code>--allowedTools</code> 許可制、worktree / sandbox 隔離、破壊的操作は<strong>人間ゲート</strong></td></tr>
+              <tr><td><span class="p">観測不能</span><br><span style="color:var(--muted);font-size:12px">何が起きたか分からない</span></td><td><code>stream-json</code> でログ・監査。実行を後から追えるように</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="call tip">
+          <div class="ct">◆ 12-Factor の知恵を1つ</div>
+          <p>「人間への連絡もツールの一つ」と捉える。ループが扱えない判断・破壊的操作にぶつかったら、<strong>勝手に進めず人間にエスカレーションして待つ</strong>。制御フローを自分で握り、launch / pause / resume できる設計にしておく——これが無人運転の安全弁になる。</p>
+        </div>
+      </div>
+    </section>
+
+    <hr class="divider">
+
+    <!-- 10 -->
+    <section id="s10">
+      <div class="sec-h"><div class="sec-num">10</div><div><h2>ループ設計者の仕事</h2><p class="sec-sub">build the loop, stay the engineer</p></div></div>
+      <div class="col">
+        <p class="lead">プロンプトが消えても、あなたは消えない。むしろ、ループが良くなるほど<strong>鋭くなる問題</strong>が3つある。あなたの新しい仕事は、概ねこの順で重い：<strong>①検証者（オラクル）を書く</strong>（最重要）→ <strong>②「完了」の定義・spec を切る</strong> → <strong>③ハーネスを組む</strong> → <strong>④ループの形を選ぶ</strong> → <strong>⑤ステップではなく艦隊を監視する</strong>。</p>
+
+        <h4>成熟ラダー（あなたは今どこか）</h4>
+        <div class="rungs">
+          <div class="rung"><div class="lv"><b>1–2</b>lvl</div><div><div class="rt">キーストローク / プロンプト</div><div class="rd">オートコンプリート。1手ずつエージェントに指示。つきっきり。</div></div></div>
+          <div class="rung"><div class="lv"><b>3–4</b>lvl</div><div><div class="rt">並列プロンプト</div><div class="rd">5〜10体を同時に走らせ、各々をプロンプトで回す。“最先端”に感じる地点。</div></div></div>
+          <div class="rung now"><div class="lv"><b>5</b>now</div><div><div class="rt">決定論的ループ（Ralph）</div><div class="rd">検証・状態・停止条件を備えた1本のループを設計し、離席する。Cherny / Steinberger の地点。</div></div></div>
+          <div class="rung"><div class="lv"><b>6–7</b>next</div><div><div class="rt">多エージェント艦隊</div><div class="rd">複数ループを並行運用し、オーケストレーションする（Gas Town 的）。レビュー帯域が上限。</div></div></div>
+        </div>
+
+        <div class="call trap">
+          <div class="ct">⚠ 同じループ、正反対の結果</div>
+          <p>二人が<strong>まったく同じループ</strong>を組んでも、結果は逆になりうる。一人は<strong>深く理解した作業を速く</strong>進めるために使い、もう一人は<strong>理解を避ける</strong>ために使う。ループはその違いを知らない——知っているのはあなただ。本当のリスクは2つ：<strong>comprehension debt</strong>（理解の腐敗。ループが速いほど“在るコード”と“分かっている事”の差が開く）と、<strong>cognitive surrender</strong>（思考の明け渡し。返ってきたものを無批判に受け取る）。</p>
+        </div>
+
+        <p>Cherny の論点は「仕事が楽になった」ではない。<strong>テコの支点が動いた</strong>のだ。だから——<span class="pine">ループを組め。だが「ボタンを押す人」ではなく、エンジニアであり続けるように組め。</span></p>
+      </div>
+    </section>
+
+    <hr class="divider">
+
+    <!-- 11 -->
+    <section id="s11">
+      <div class="sec-h"><div class="sec-num">11</div><div><h2>はじめ方（実践）</h2><p class="sec-sub">start tomorrow, one rung at a time</p></div></div>
+      <div class="col">
+        <p class="lead">いきなり艦隊を組まない。<strong>退屈な反復作業を1つ</strong>選び、1段ずつ自走度を上げる。各段に「ここまで来たら次」という完了条件を置くのがコツ。</p>
+        <ol>
+          <li><strong>1つの作業を <code>claude -p</code> で包む</strong>。<span style="color:var(--muted)">完了：手で打っていたコマンドがスクリプトになった。</span></li>
+          <li><strong>検証ゲートを足す</strong>（テスト/lint）。<span style="color:var(--muted)">完了：pass しない限り“完了”にしない。</span></li>
+          <li><strong>状態ファイルを足す</strong>。<span style="color:var(--muted)">完了：中断しても次回が続きから走る。</span></li>
+          <li><strong>スケジュールに載せる</strong>（cron / Actions）。<span style="color:var(--muted)">完了：所見が受信箱に勝手に届く。</span></li>
+          <li><strong>検める役を分ける</strong>。<span style="color:var(--muted)">完了：作る役と別モデル/別指示になった。</span></li>
+          <li><strong>worktree で並列化</strong>。<span style="color:var(--muted)">完了：レビュー帯域の範囲で複数同時に回る。</span></li>
+        </ol>
+
+        <h4>設計チェックリスト（離席する前に）</h4>
+        <div class="check">
+          <div class="item"><div class="bx"></div><div class="tx"><div class="q">検証可能な「完了」条件があるか</div><div class="d">機械が判定でき、改竄しにくい形か。「いい感じ」は不可。</div></div></div>
+          <div class="item"><div class="bx"></div><div class="tx"><div class="q">サーキットブレーカーがあるか</div><div class="d"><code>max_iterations</code> など。進捗ゼロで止まるか。</div></div></div>
+          <div class="item"><div class="bx"></div><div class="tx"><div class="q">コスト上限があるか</div><div class="d">トークン/費用の天井と、消費の監視。</div></div></div>
+          <div class="item"><div class="bx"></div><div class="tx"><div class="q">状態はディスクにあるか</div><div class="d">context ではなく state ファイル / git。再開がロスレスか。</div></div></div>
+          <div class="item"><div class="bx"></div><div class="tx"><div class="q">エスカレーション経路があるか</div><div class="d">扱えない判断・破壊的操作で、人間に渡して待つか。</div></div></div>
+          <div class="item"><div class="bx"></div><div class="tx"><div class="q">検証者は作成者と分離されているか</div><div class="d">作る役 ≠ 検める役。自己採点になっていないか。</div></div></div>
+          <div class="item"><div class="bx"></div><div class="tx"><div class="q">許可ツールは最小か</div><div class="d"><code>--allowedTools</code> で必要な道具だけ。隔離されているか。</div></div></div>
+          <div class="item"><div class="bx"></div><div class="tx"><div class="q">出力は観測・監査できるか</div><div class="d"><code>stream-json</code> 等で後から追えるか。</div></div></div>
+        </div>
+
+        <div class="call tip">
+          <div class="ct">◆ 対になる前作</div>
+          <p>このガイドは<strong>外側のループ</strong>（あなたが設計する制御系）を扱った。その中で起動される<strong>内側のループ</strong>（1体のエージェントの解剖学・stop_reason 制御・パターン図鑑）は前作『エージェントループ設計の教科書』に詳しい。2枚で一組として使える。</p>
+        </div>
+      </div>
+    </section>
+
+    <hr class="divider">
+
+    <!-- 12 -->
+    <section id="s12">
+      <div class="sec-h"><div class="sec-num">12</div><div><h2>出典・さらに学ぶ</h2><p class="sec-sub">primary sources</p></div></div>
+      <div class="col">
+        <div class="refs">
+          <div class="ref"><span class="src x">Talk</span><div><a href="https://officechai.com/ai/i-now-just-write-loops-to-prompt-claude-code-claude-code-creator-boris-cherny/" target="_blank" rel="noopener">Boris Cherny — “My job is to write loops”（Acquired）</a><div class="d">Claude Code 開発責任者。作業の単位が keystroke→prompt→loop へ移ったという発言（X で拡散したクリップ）。</div></div></div>
+          <div class="ref"><span class="src x">X</span><div><a href="https://x.com/steipete/status/2063697162748260627" target="_blank" rel="noopener">Peter Steinberger — loops that prompt your agents</a><div class="d">OpenClaw 開発者。「prompt engineering → loop engineering」の言い切り。</div></div></div>
+          <div class="ref"><span class="src">Blog</span><div><a href="https://addyosmani.com/blog/loop-engineering/" target="_blank" rel="noopener">Addy Osmani — “Loop Engineering”（2026-06-07）</a><div class="d">本ガイドの背骨。5+1の部品、朝のトリアージ・ループ、検証/理解/明け渡しの3つの罠。</div></div></div>
+          <div class="ref"><span class="src">Blog</span><div><a href="https://ghuntley.com/ralph/" target="_blank" rel="noopener">Geoffrey Huntley — “Ralph” / the loop</a><div class="d">最小ループ（bash while）、fail forward、back-pressure、サブエージェント原則。</div></div></div>
+          <div class="ref"><span class="src">Docs</span><div><a href="https://code.claude.com/docs/en/headless" target="_blank" rel="noopener">Claude Code — Headless mode（claude -p）</a><div class="d">非対話実行と主要フラグ（--allowedTools / --permission-mode / --output-format / --bare 等）の公式仕様。</div></div></div>
+          <div class="ref"><span class="src">Docs</span><div><a href="https://docs.anthropic.com/en/docs/claude-code/sdk/sdk-headless" target="_blank" rel="noopener">Claude Code — SDK / headless</a><div class="d">ループを自分のアプリに組み込む側。CLI との使い分け。</div></div></div>
+          <div class="ref"><span class="src">Anthropic</span><div><a href="https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents" target="_blank" rel="noopener">Effective context engineering / Building effective agents</a><div class="d">検証の優先順位、compaction・ノート取り・サブエージェント。内側のループの土台。</div></div></div>
+          <div class="ref"><span class="src">GitHub</span><div><a href="https://github.com/humanlayer/12-factor-agents" target="_blank" rel="noopener">12-Factor Agents（HumanLayer）</a><div class="d">制御フローを所有・人間連絡もツール・launch/pause/resume・小さく集中。安全装置の設計原則。</div></div></div>
+        </div>
+
+        <div class="call trap" style="margin-top:30px">
+          <div class="ct">⚠ 実装前に確認を</div>
+          <p>スラッシュコマンド（<code>/loop</code>・<code>/goal</code>・<code>/batch</code>）、フラグ名、プラグインの有無、モデル ID は<strong>変わりうる</strong>。本ガイドのコードは<strong>考え方を示すための骨格</strong>です。動かす前に各ツールの公式ドキュメントで最新の仕様を確認してください。</p>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<footer>
+  <div class="in">
+    <div>ループエンジニアリング完全ガイド — 「プロンプトを書く」から「ループを書く」へ。</div>
+    <div class="mono">v1.0 · 2025–2026 primary sources · keystroke → prompt → loop</div>
+  </div>
+</footer>
+
+<script>
+  (function(){
+    const links=[...document.querySelectorAll('.toc a')];
+    const map=new Map(links.map(a=>[a.getAttribute('href').slice(1),a]));
+    const obs=new IntersectionObserver((es)=>{
+      es.forEach(e=>{
+        if(e.isIntersecting){
+          links.forEach(l=>l.classList.remove('active'));
+          const a=map.get(e.target.id);
+          if(a)a.classList.add('active');
+        }
+      });
+    },{rootMargin:'-45% 0px -50% 0px',threshold:0});
+    document.querySelectorAll('main section[id]').forEach(s=>obs.observe(s));
+  })();
+</script>
+</body>
+</html>
